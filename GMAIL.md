@@ -88,21 +88,33 @@ GMAIL_REFRESH_TOKEN=váš-refresh-token
 
 Restartujte `npm run dev`.
 
-### Produkce (Cloudflare)
+### Produkce (Cloudflare Pages)
 
-Spusťte postupně (každý příkaz se zeptá na hodnotu):
+Secrets se u Pages nastavují **v dashboardu**, ne přes wrangler:
 
-```bash
-echo "váš-client-id" | npx wrangler secret put GMAIL_CLIENT_ID
-echo "váš-client-secret" | npx wrangler secret put GMAIL_CLIENT_SECRET
-echo "váš-refresh-token" | npx wrangler secret put GMAIL_REFRESH_TOKEN
+**Workers & Pages → web-sokol-kramolna → Settings → Variables and Secrets**
+
+Přidejte (typ **Secret**) pro **obě** prostředí — Production i Preview:
+
+```
+GMAIL_CLIENT_ID
+GMAIL_CLIENT_SECRET
+GMAIL_REFRESH_TOKEN
 ```
 
-Pak nasaďte:
+Změna secrets se projeví až na dalším nasazení → v záložce **Deployments** klikněte
+u posledního nasazení na **Retry deployment**.
+
+### Cron Worker
+
+Měsíční kontrolu tokenu obstarává samostatný Worker (Pages cron triggery neumí),
+který má vlastní secrets — nastavte tytéž tři hodnoty i jemu:
 
 ```bash
-npm run build
-npx wrangler deploy
+npx wrangler secret put GMAIL_CLIENT_ID -c cron-worker/wrangler.jsonc
+npx wrangler secret put GMAIL_CLIENT_SECRET -c cron-worker/wrangler.jsonc
+npx wrangler secret put GMAIL_REFRESH_TOKEN -c cron-worker/wrangler.jsonc
+npm run deploy:cron
 ```
 
 ---
@@ -120,3 +132,4 @@ Pokud token expiruje, e-maily přestanou tiše chodit (chyba se zapíše do Clou
 Oprava: zopakujte Krok 4 a nastavte nový refresh token (Krok 5).
 
 Stav chyb: **Cloudflare Dashboard → Workers & Pages → web-sokol-kramolna → Logs**
+(měsíční kontrola tokenu má vlastní logy u Workeru `sokol-kramolna-cron`).
