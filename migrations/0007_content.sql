@@ -119,6 +119,12 @@ FROM (VALUES
   ('resv.texts', 'ui_text', 22, '{"key":"success_title_sent","text":"Potvrzení bylo odesláno na e-mail"}'),
   ('resv.texts', 'ui_text', 23, '{"key":"success_note_sent","text":"Shrnutí rezervace jsme odeslali na výše uvedenou adresu. Chcete-li rezervaci zrušit, kontaktujte správce."}'),
   ('resv.texts', 'ui_text', 24, '{"key":"success_title_plain","text":"Rezervace je potvrzena"}'),
-  ('resv.texts', 'ui_text', 25, '{"key":"success_note_plain","text":"Chcete-li rezervaci zrušit, kontaktujte správce."}')
+  ('resv.texts', 'ui_text', 25, '{"key":"success_note_plain","text":"Chcete-li rezervaci zrušit, kontaktujte správce."}'),
+  ('resv.texts', 'ui_text', 26, '{"key":"email_link_invalid","text":"Neplatný odkaz."}'),
+  ('resv.texts', 'ui_text', 27, '{"key":"email_confirm_ok","text":"Rezervace byla úspěšně potvrzena. Děkujeme!"}'),
+  ('resv.texts', 'ui_text', 28, '{"key":"email_confirm_already","text":"Rezervace již byla potvrzena dříve. Děkujeme!"}'),
+  ('resv.texts', 'ui_text', 29, '{"key":"email_confirm_notfound","text":"Rezervace nebyla nalezena nebo již neexistuje."}'),
+  ('resv.texts', 'ui_text', 30, '{"key":"email_cancel_ok","text":"Rezervace byla úspěšně zrušena."}'),
+  ('resv.texts', 'ui_text', 31, '{"key":"email_cancel_notfound","text":"Rezervace nebyla nalezena nebo již byla zrušena."}')
 )
 WHERE NOT EXISTS (SELECT 1 FROM content_objects);
