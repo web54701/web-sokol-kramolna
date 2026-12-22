@@ -33,7 +33,7 @@ an API that runs on Cloudflare's edge.
 **Frontend** — no router library; view selection is local state. Calls the API with
 relative paths (`/api/...`, `/media/...`) and `credentials: 'same-origin'`.
 
-- [src/main.tsx](src/main.tsx) — entry point, mounts `<App />` via React 19's `createRoot`
+- [src/main.tsx](src/main.tsx) — entry point, mounts `<Root />`; [src/Root.tsx](src/Root.tsx) picks the view by pathname: `/admin/canvas` → `AdminCanvas`, `/admin` → `AdminApp` (both lazy), otherwise `<App />` inside `ContentProvider`
 - [src/admin/](src/admin/) — CMS admin (live editing, media picker, revisions)
 - [src/content/ContentProvider.tsx](src/content/ContentProvider.tsx) — loads `/api/content`
 - [src/features/reservation/](src/features/reservation/) — reservation flow and admin view
@@ -71,10 +71,6 @@ TypeScript is split into three configs: `tsconfig.app.json` (frontend), `tsconfi
 
 ## Styling
 
-All colors and typography are CSS custom properties defined in `index.css :root` (`--text`, `--bg`, `--accent`, `--border`, `--shadow`, `--sans`, `--mono`, etc.). Dark mode is handled entirely by a `@media (prefers-color-scheme: dark)` block that overrides those same variables — no class toggling. New UI should consume these tokens rather than hardcoding values.
+Colors are CSS custom properties prefixed `--sk-` (`--sk-green-*`, `--sk-cream-*`, `--sk-rust`, `--sk-gold`, `--sk-ink`, `--sk-mute`, `--sk-line`, `--sk-status-*`), defined in [src/styles/tokens.css](src/styles/tokens.css) and imported by `src/index.css`. New UI should consume these tokens rather than hardcoding colors. There are no tokens for fonts or sizes, and the site has no dark mode.
 
-Icons are rendered via an SVG sprite: `public/icons.svg` (served at `/icons.svg`). Reference individual icons with `<svg><use href="/icons.svg#icon-name" /></svg>`.
-
-## ESLint
-
-The current config uses type-unchecked rules. To enable stricter type-aware linting, replace `tseslint.configs.recommended` with `tseslint.configs.recommendedTypeChecked` or `strictTypeChecked` in [eslint.config.js](eslint.config.js) and add `parserOptions: { project: true }`.
+Icons are inline SVG components in the `Icon` registry in [src/components/Icon.tsx](src/components/Icon.tsx): use `<Icon.pin size={22} />`, or `<IconByName name="pin" />` when the name comes from CMS content. Add new icons to that registry.
