@@ -713,7 +713,7 @@ textarea.skp-input { height: 80px; padding-top: 11px; resize: none; }
 }
 .sk-admin-title {
   display: inline-flex; align-items: center; gap: 8px;
-  font-size: 15px; font-weight: 600; color: var(--text);
+  font-size: 15px; font-weight: 600; color: var(--sk-ink);
 }
 .sk-admin-nav { display: flex; align-items: center; gap: 6px; }
 
@@ -906,7 +906,7 @@ textarea.skp-input { height: 80px; padding-top: 11px; resize: none; }
 /* --- Tabulka --- */
 .sk-admin-table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--sk-line);
   border-radius: 10px;
 }
 .sk-admin-table {
@@ -918,15 +918,15 @@ textarea.skp-input { height: 80px; padding-top: 11px; resize: none; }
   text-align: left; font-weight: 600; font-size: 12px;
   text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--sk-mute);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--sk-line);
   white-space: nowrap;
 }
 .sk-admin-table tbody tr {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--sk-line);
   transition: background .1s;
 }
 .sk-admin-table tbody tr:last-child { border-bottom: 0; }
-.sk-admin-table tbody tr:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.sk-admin-table tbody tr:hover { background: color-mix(in srgb, var(--sk-ink) 4%, transparent); }
 .sk-admin-table tbody tr.past { opacity: 0.45; }
 .sk-admin-table td { padding: 10px 14px; vertical-align: middle; white-space: nowrap; }
 .sk-admin-td-date { font-weight: 500; }
@@ -943,14 +943,14 @@ textarea.skp-input { height: 80px; padding-top: 11px; resize: none; }
 
 /* --- Nastavení --- */
 .sk-admin-settings {
-  border: 1px solid var(--sk-border);
+  border: 1px solid var(--sk-line);
   border-radius: 12px;
   overflow: hidden;
 }
 .sk-admin-settings-row {
   display: flex; align-items: center; gap: 16px;
   padding: 14px 16px;
-  background: var(--sk-surface);
+  background: var(--sk-cream-50);
 }
 .sk-admin-settings-info {
   flex: 1; min-width: 0;
@@ -990,8 +990,8 @@ textarea.skp-input { height: 80px; padding-top: 11px; resize: none; }
   display: flex; align-items: center; justify-content: center;
   width: 36px; height: 36px;
   border-radius: 8px;
-  border: 1px solid var(--sk-border);
-  background: var(--sk-surface);
+  border: 1px solid var(--sk-line);
+  background: var(--sk-cream-50);
   color: var(--sk-mute);
   cursor: pointer;
   flex-shrink: 0;
