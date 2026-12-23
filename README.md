@@ -92,12 +92,14 @@ bindingy, jen secrets).
 | GET/POST/DELETE | `/api/admin/media[/:id]` | správa médií (R2) |
 | GET | `/media/:key` | veřejný výdej médií z R2 |
 | GET/POST/PATCH/DELETE | `/api/admin/users[/:id]` | správa uživatelů |
-| GET | `/api/reservations?activity=&from=&to=` | obsazené sloty pro období |
+| GET | `/api/reservations?activity=&from=&to=` | obsazené sloty pro období (bez osobních údajů) |
 | POST | `/api/reservations` | nová rezervace (odešle potvrzovací e-mail) |
-| POST/PATCH/DELETE | `/api/reservations/:id` | potvrzení / úprava / zrušení |
+| POST | `/api/reservations/admin-session` | vstup do správy (5× klik na logo) – dočasně bez hesla |
+| GET/POST | `/api/reservations/admin` | celé rezervace / ruční přidání – jen správce |
+| POST/PATCH/DELETE | `/api/reservations/:id` | potvrzení / úprava / zrušení – jen správce |
 | GET | `/api/reservations/confirm?token=`, `/cancel?token=` | odkazy z e-mailu |
-| GET/PATCH | `/api/settings` | nastavení aktivity |
-| GET/POST/PATCH/DELETE | `/api/blocked[/:id]` | blokované sloty |
+| GET/PATCH | `/api/settings` | nastavení aktivity (změna jen správce) |
+| GET/POST/PATCH/DELETE | `/api/blocked[/:id]` | blokované sloty (změny jen správce) |
 
 ### Secrets
 

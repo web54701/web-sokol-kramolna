@@ -29,6 +29,11 @@ import {
   sendConfirmationEmail,
   sendConfirmedEmail,
 } from './email.ts';
+import {
+  handleReservationAdminSession,
+  isReservationAdmin,
+  requireReservationAdmin,
+} from './reservation-admin.ts';
 
 export interface Env {
   DB: D1Database;
@@ -167,6 +172,7 @@ async function handlePatchSettings(request: Request, env: Env): Promise<Response
   return json({ ok: true });
 }
 
+/** Veřejný kalendář: jen obsazené časy, žádné osobní údaje. */
 async function handleGetReservations(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const activity = url.searchParams.get('activity');
@@ -178,11 +184,28 @@ async function handleGetReservations(request: Request, env: Env): Promise<Respon
   }
 
   const { results } = await env.DB.prepare(
-    'SELECT * FROM reservations WHERE activity = ? AND date >= ? AND date <= ? ORDER BY date, id'
-  ).bind(activity, from, to).all<ReservationRow>();
+    'SELECT date, hours, spots FROM reservations WHERE activity = ? AND date >= ? AND date <= ? ORDER BY date, id'
+  ).bind(activity, from, to).all<Pick<ReservationRow, 'date' | 'hours' | 'spots'>>();
 
-  const reservations = results.map(r => ({ ...r, hours: JSON.parse(r.hours) as number[] }));
-  return json(reservations);
+  return json(results.map(r => ({ ...r, hours: JSON.parse(r.hours) as number[] })));
+}
+
+/** Správa: celé rezervace včetně kontaktů (bez tokenu z e-mailového odkazu). */
+async function handleGetAdminReservations(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const activity = url.searchParams.get('activity');
+  const from = url.searchParams.get('from');
+  const to = url.searchParams.get('to');
+
+  if (!activity || !from || !to) {
+    return json({ error: 'Missing parameters: activity, from, to' }, 400);
+  }
+
+  const { results } = await env.DB.prepare(
+    'SELECT id, activity, date, hours, spots, name, email, phone, note, payment, price, created_at, confirmed_at FROM reservations WHERE activity = ? AND date >= ? AND date <= ? ORDER BY date, id'
+  ).bind(activity, from, to).all<Omit<ReservationRow, 'cancel_token'>>();
+
+  return json(results.map(r => ({ ...r, hours: JSON.parse(r.hours) as number[] })));
 }
 
 async function handlePostReservation(
@@ -404,8 +427,11 @@ async function handleGetBlocked(request: Request, env: Env): Promise<Response> {
     'SELECT * FROM blocked_slots WHERE activity = ? ORDER BY type, dow, date'
   ).bind(activity).all<BlockedSlotRow>();
 
+  const admin = isReservationAdmin(request);
   const slots = results.map(r => ({
     ...r,
+    // Neveřejnou poznámku vidí jen správce.
+    note: admin || r.note_public === 1 ? r.note : '',
     hours: r.hours ? JSON.parse(r.hours) as number[] : null,
     note_public: r.note_public === 1,
   }));
@@ -622,23 +648,33 @@ export async function routeRequest(
 
   if (pathname === '/api/settings') {
     if (method === 'GET') return handleGetSettings(request, env);
-    if (method === 'PATCH') return handlePatchSettings(request, env);
+    if (method === 'PATCH') return requireReservationAdmin(request) ?? handlePatchSettings(request, env);
     return new Response('Method Not Allowed', { status: 405 });
   }
 
   if (pathname === '/api/blocked') {
     if (method === 'GET') return handleGetBlocked(request, env);
-    if (method === 'POST') return handlePostBlocked(request, env);
+    if (method === 'POST') return requireReservationAdmin(request) ?? handlePostBlocked(request, env);
     return new Response('Method Not Allowed', { status: 405 });
   }
 
   if (pathname.startsWith('/api/blocked/')) {
+    const denied = requireReservationAdmin(request);
+    if (denied) return denied;
     if (method === 'DELETE') return handleDeleteBlocked(request, env);
     if (method === 'PATCH') return handlePatchBlocked(request, env);
     return new Response('Method Not Allowed', { status: 405 });
   }
 
+  if (pathname === '/api/reservations/admin-session') {
+    if (method === 'POST') return handleReservationAdminSession(request);
+    return new Response('Method Not Allowed', { status: 405 });
+  }
+
   if (pathname === '/api/reservations/admin') {
+    const denied = requireReservationAdmin(request);
+    if (denied) return denied;
+    if (method === 'GET') return handleGetAdminReservations(request, env);
     if (method === 'POST') return handleAdminReservation(request, env);
     return new Response('Method Not Allowed', { status: 405 });
   }
@@ -654,6 +690,8 @@ export async function routeRequest(
   }
 
   if (pathname.startsWith('/api/reservations/')) {
+    const denied = requireReservationAdmin(request);
+    if (denied) return denied;
     if (method === 'DELETE') return handleDeleteReservation(request, env);
     if (method === 'POST') return handleAdminConfirm(request, env);
     if (method === 'PATCH') return handlePatchReservation(request, env);

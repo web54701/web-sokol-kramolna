@@ -44,7 +44,13 @@ export default function App() {
   }));
   const setTenisTab = (t: string) => setState((s) => ({ ...s, tenisTab: t }));
   const setGymTab = (t: string) => setState((s) => ({ ...s, gymTab: t }));
-  const activateAdmin = () => setIsAdmin(true);
+  // 5× klik na logo: server založí relaci správce, bez ní API správu odmítne.
+  const activateAdmin = async () => {
+    try {
+      const res = await fetch('/api/reservations/admin-session', { method: 'POST' });
+      if (res.ok) setIsAdmin(true);
+    } catch { /* server nedostupný – správa zůstane skrytá */ }
+  };
 
   return (
     <>

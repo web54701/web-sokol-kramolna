@@ -151,8 +151,8 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
   useEffect(() => {
     const from = toISODate(week[0]);
     const to = toISODate(week[6]);
-    fetch(`/api/reservations?activity=${mode}&from=${from}&to=${to}`)
-      .then(r => r.json())
+    fetch(`/api/reservations/admin?activity=${mode}&from=${from}&to=${to}`)
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((data: unknown) => setReservations(data as Reservation[]))
       .catch(() => setReservations([]));
   }, [week, mode]);
