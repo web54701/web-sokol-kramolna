@@ -8,6 +8,7 @@
     "build": "tsc -b --force && vite build",
     "lint": "eslint .",
     "preview": "npm run build && wrangler pages dev",
+    "gmail:token": "node scripts/gmail-token.mjs",
     "deploy:cron": "wrangler deploy -c cron-worker/wrangler.jsonc",
     "db:setup": "wrangler d1 create sokol-kramolna-db",
     "db:migrate:local": "wrangler d1 execute sokol-kramolna-db --local --file=migrations/0001_reservations.sql",
