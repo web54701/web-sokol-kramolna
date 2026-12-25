@@ -7,6 +7,7 @@ import { useEdit } from '../../content/edit-context';
 import { EditableText, AddRowSlot } from '../../content/editable';
 import { EditStepNavigator, EmailReturnScreen, T, type EmailScreenKey } from './EditStepNavigator';
 import type { UiTextData, DocData } from '../../content/types';
+import { isEmail, priceOf } from '../../shared/reservation-rules';
 
 interface ApiReservation {
   date: string;
@@ -200,13 +201,13 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
 
   const selDate = dayNo != null ? new Date(dayNo * DAY_MS) : null;
   const sortedSlots = [...slots].sort((a, b) => a - b);
-  const total = selDate ? sortedSlots.reduce((sum, h) => sum + cfg.priceFor(selDate, h), 0) * (mode === 'gym' ? spots : 1) : 0;
+  const total = priceOf(mode, sortedSlots.length, mode === 'gym' ? spots : 1);
   const timeLabel = sortedSlots.length
     ? `${sortedSlots[0]}:00 – ${sortedSlots[sortedSlots.length - 1] + 1}:00`
     : '—';
   const hoursCount = sortedSlots.length;
 
-  const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim());
+  const emailOk = isEmail(form.email.trim());
   const nameOk = form.name.trim().length >= 2;
   const phoneOk = form.phone.trim().length === 0 || form.phone.replace(/\s/g, '').length >= 9;
   const formOk = nameOk && emailOk && phoneOk;
@@ -233,11 +234,12 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
           phone: form.phone,
           note: form.note,
           payment: form.payment,
-          price: total,
         }),
       });
-      if (res.status === 409) {
-        setSubmitError('Vybraný termín byl mezitím obsazen. Vyberte prosím jiný čas.');
+      if (res.status === 409 || res.status === 400) {
+        const { error } = await res.json() as { error: string };
+        setSubmitError(res.status === 409 ? `${error} Vyberte prosím jiný čas.` : error);
+        setRefreshKey((k) => k + 1); // ať se po návratu do kalendáře ukáže skutečný stav
         return;
       }
       if (!res.ok) throw new Error('server error');

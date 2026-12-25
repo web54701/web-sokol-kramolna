@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { Icon } from '../../components/Icon';
 import { MODES, type ReservationModeKey } from './reservation.config';
 import { DOW, epochDay, fmtDM, fmtDMY, toISODate, HOURS, weekStart } from './date-utils';
+import { priceOf } from '../../shared/reservation-rules';
 
 const HOUR_MIN = HOURS[0];
 const HOUR_MAX = HOURS[HOURS.length - 1];
@@ -81,7 +82,6 @@ function blockLabel(b: BlockedSlot): string {
 
 export function AdminView({ mode }: { mode: ReservationModeKey }) {
   const NOW = new Date();
-  const cfg = MODES[mode];
 
   // --- Navigace ---
   const [weekOff, setWeekOff] = useState(0);
@@ -372,8 +372,7 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
   async function submitAddReservation() {
     if (!addForm) return;
     const hours = Array.from({ length: addForm.endHour - addForm.startHour }, (_, i) => addForm.startHour + i);
-    const dateObj = new Date(addForm.date + 'T12:00:00');
-    const price = hours.reduce((sum, h) => sum + cfg.priceFor(dateObj, h), 0);
+    const price = priceOf(mode, hours.length);
 
     setAddLoading(true);
     try {
@@ -383,7 +382,7 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
         body: JSON.stringify({
           activity: mode, date: addForm.date, hours, name: addForm.name,
           email: addForm.email || undefined, phone: addForm.phone || undefined,
-          note: addForm.note || undefined, payment: addForm.payment, price,
+          note: addForm.note || undefined, payment: addForm.payment,
         }),
       });
       if (!res.ok) {

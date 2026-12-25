@@ -29,7 +29,11 @@ import {
   sendConfirmationEmail,
   sendConfirmedEmail,
 } from './email.ts';
-import { insertIfFree, updateHoursIfFree } from './occupancy.ts';
+import { insertIfFree, isBlocked, updateHoursIfFree } from './occupancy.ts';
+import { closedReason, parseHours, parseReservation, type ReservationInput } from './reservation-input.ts';
+import { getSettings } from './settings.ts';
+import { BadBody, readJson } from './http.ts';
+import { isActivity, isEmail, type Activity } from '../shared/reservation-rules.ts';
 import {
   handleReservationAdminSession,
   isReservationAdmin,
@@ -68,32 +72,6 @@ interface ReservationRow {
   created_at: string;
   cancel_token: string | null;
   confirmed_at: string | null;
-}
-
-interface ReservationBody {
-  activity: string;
-  date: string;
-  hours: number[];
-  spots?: number;
-  name: string;
-  email: string;
-  phone?: string;
-  note?: string;
-  payment: string;
-  price: number;
-}
-
-interface AdminReservationBody {
-  activity: string;
-  date: string;
-  hours: number[];
-  spots?: number;
-  name: string;
-  email?: string;
-  phone?: string;
-  note?: string;
-  payment: string;
-  price: number;
 }
 
 interface BlockedSlotRow {
@@ -151,19 +129,15 @@ async function handleGetSettings(request: Request, env: Env): Promise<Response> 
   const activity = new URL(request.url).searchParams.get('activity');
   if (!activity) return json({ error: 'Missing activity' }, 400);
 
-  const row = await env.DB.prepare(
-    'SELECT email_verification FROM settings WHERE activity = ?'
-  ).bind(activity).first<{ email_verification: number }>();
-
-  if (!row) return json({ email_verification: true });
-  return json({ email_verification: row.email_verification === 1 });
+  if (!isActivity(activity)) return json({ error: 'Neznámá aktivita.' }, 400);
+  return json(await getSettings(env.DB, activity));
 }
 
 async function handlePatchSettings(request: Request, env: Env): Promise<Response> {
   const activity = new URL(request.url).searchParams.get('activity');
   if (!activity) return json({ error: 'Missing activity' }, 400);
 
-  const body = await request.json() as { email_verification?: boolean };
+  const body = await readJson(request) as { email_verification?: boolean };
   if (body.email_verification === undefined) return json({ error: 'Missing email_verification' }, 400);
 
   await env.DB.prepare(
@@ -210,7 +184,7 @@ async function handleGetAdminReservations(request: Request, env: Env): Promise<R
 }
 
 /** Upozorní správce, že zákazníkovi nešel odeslat e-mail o rezervaci. */
-function alertEmailFailure(env: Env, body: ReservationBody, error: unknown): Promise<void> {
+function alertEmailFailure(env: Env, body: ReservationInput, error: unknown): Promise<void> {
   return sendAlert(
     env,
     'Sokol Kramolna: selhalo odesílání e-mailu',
@@ -218,33 +192,34 @@ function alertEmailFailure(env: Env, body: ReservationBody, error: unknown): Pro
   ).catch(alertErr => console.error('Alert send failed:', alertErr));
 }
 
+/** Odmítnutí zápisu: řekne, zda je termín blokovaný, nebo obsazený. */
+async function takenResponse(
+  env: Env, r: { activity: Activity; date: string; hours: number[] }, takenText: string,
+): Promise<Response> {
+  const blocked = await isBlocked(env.DB, r.activity, r.date, r.hours);
+  return json({ error: blocked ? 'Vybraný termín je blokovaný.' : takenText }, 409);
+}
+
 async function handlePostReservation(
   request: Request,
   env: Env,
   ctx: WaitUntilCtx,
 ): Promise<Response> {
-  const body = await request.json() as ReservationBody;
-  const { activity, date, hours, name, email, payment, price } = body;
-
-  if (!activity || !date || !hours?.length || !name || !email || !payment) {
-    return json({ error: 'Missing required fields' }, 400);
-  }
+  const input = parseReservation(await readJson(request), { emailRequired: true });
+  if (typeof input === 'string') return json({ error: input }, 400);
+  const settings = await getSettings(env.DB, input.activity);
+  const closed = closedReason(input.date, input.hours, settings, new Date());
+  if (closed) return json({ error: closed }, 400);
 
   const token = crypto.randomUUID();
+  const emailVerification = settings.email_verification;
   const id = await insertIfFree(env.DB, {
-    activity, date, hours, name, email, payment, price,
-    spots: body.spots ?? 1,
-    phone: body.phone ?? '',
-    note: body.note ?? '',
+    ...input,
     cancel_token: token,
-    confirmed_at: null,
+    // Bez ověřování platí rezervace hned, se zapnutým čeká na potvrzení odkazem.
+    confirmed_at: emailVerification ? null : new Date().toISOString(),
   });
-  if (id === null) return json({ error: 'Vybraný termín byl mezitím obsazen.' }, 409);
-
-  const settingsRow = await env.DB.prepare(
-    'SELECT email_verification FROM settings WHERE activity = ?'
-  ).bind(activity).first<{ email_verification: number }>();
-  const emailVerification = settingsRow ? settingsRow.email_verification === 1 : true;
+  if (id === null) return takenResponse(env, input, 'Vybraný termín byl mezitím obsazen.');
 
   const origin = new URL(request.url).origin;
   let emailSent = false;
@@ -252,7 +227,7 @@ async function handlePostReservation(
 
   if (emailVerification) {
     try {
-      await sendConfirmationEmail(env, body, token, origin);
+      await sendConfirmationEmail(env, input, token, origin);
       emailSent = true;
     } catch (err) {
       emailError = err;
@@ -265,23 +240,17 @@ async function handlePostReservation(
           env.DB.prepare('UPDATE reservations SET confirmed_at = ? WHERE cancel_token = ?')
             .bind(new Date().toISOString(), token).run()
             .catch(dbErr => console.error('Auto-confirm failed:', dbErr)),
-          alertEmailFailure(env, body, emailError),
+          alertEmailFailure(env, input, emailError),
         ])
       );
     }
   } else {
-    ctx.waitUntil(
-      env.DB.prepare('UPDATE reservations SET confirmed_at = ? WHERE cancel_token = ?')
-        .bind(new Date().toISOString(), token).run()
-        .catch(dbErr => console.error('Auto-confirm failed:', dbErr))
-    );
-
     try {
-      await sendConfirmedEmail(env, body, token, origin);
+      await sendConfirmedEmail(env, input, token, origin);
       emailSent = true;
     } catch (err) {
       console.error('Confirmed email send failed:', err);
-      ctx.waitUntil(alertEmailFailure(env, body, err));
+      ctx.waitUntil(alertEmailFailure(env, input, err));
     }
   }
 
@@ -295,63 +264,61 @@ async function handlePatchReservation(request: Request, env: Env): Promise<Respo
 
   if (isNaN(id)) return json({ error: 'Invalid id' }, 400);
 
-  const body = await request.json() as { hours?: number[]; name?: string; email?: string; phone?: string };
-  const { hours, name, email, phone } = body;
+  const { hours, name, email, phone } = await readJson(request);
 
   if (hours === undefined && name === undefined && email === undefined && phone === undefined) {
     return json({ error: 'Nothing to update' }, 400);
   }
 
   const row = await env.DB.prepare(
-    'SELECT activity, date FROM reservations WHERE id = ?'
-  ).bind(id).first<{ activity: string; date: string }>();
+    'SELECT activity, date, hours FROM reservations WHERE id = ?'
+  ).bind(id).first<{ activity: Activity; date: string; hours: string }>();
 
   if (!row) return json({ error: 'Not found' }, 404);
 
-  if (hours !== undefined) {
-    if (!Array.isArray(hours) || hours.length === 0) return json({ error: 'Invalid hours' }, 400);
+  // Nejdřív se zkontroluje všechno, aby se při chybě neuložila jen část změn.
+  const texts: [column: string, value: string][] = [];
+  if (name !== undefined) {
+    const value = String(name).trim();
+    if (!value) return json({ error: 'Jméno nesmí být prázdné.' }, 400);
+    texts.push(['name', value]);
+  }
+  if (email !== undefined) {
+    const value = String(email).trim();
+    if (value && !isEmail(value)) return json({ error: 'Zadejte platný e-mail.' }, 400);
+    texts.push(['email', value]);
+  }
+  if (phone !== undefined) texts.push(['phone', String(phone).trim()]);
 
-    if (!await updateHoursIfFree(env.DB, id, row.activity, hours)) {
-      return json({ error: 'Vybraný termín koliduje s jinou rezervací.' }, 409);
+  if (hours !== undefined) {
+    const wanted = parseHours(hours);
+    if (!wanted) return json({ error: 'Neplatné hodiny.' }, 400);
+    // Provozní doba se hlídá jen u přidaných hodin: dřívější rezervaci musí jít zkrátit.
+    const current = JSON.parse(row.hours) as number[];
+    const added = wanted.filter(h => !current.includes(h));
+    const closed = closedReason(row.date, added, await getSettings(env.DB, row.activity), new Date());
+    if (added.length > 0 && closed) return json({ error: closed }, 400);
+    if (!await updateHoursIfFree(env.DB, id, row.activity, wanted)) {
+      return takenResponse(env, { ...row, hours: added }, 'Vybraný termín koliduje s jinou rezervací.');
     }
   }
 
-  if (name !== undefined) {
-    const trimmed = name.trim();
-    if (!trimmed) return json({ error: 'Jméno nesmí být prázdné.' }, 400);
-    await env.DB.prepare('UPDATE reservations SET name = ? WHERE id = ?').bind(trimmed, id).run();
-  }
-
-  if (email !== undefined) {
-    await env.DB.prepare('UPDATE reservations SET email = ? WHERE id = ?').bind(email.trim(), id).run();
-  }
-
-  if (phone !== undefined) {
-    await env.DB.prepare('UPDATE reservations SET phone = ? WHERE id = ?').bind(phone.trim(), id).run();
+  if (texts.length > 0) {
+    await env.DB.prepare(`UPDATE reservations SET ${texts.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ?`)
+      .bind(...texts.map(([, value]) => value), id).run();
   }
 
   return json({ ok: true });
 }
 
 async function handleAdminReservation(request: Request, env: Env): Promise<Response> {
-  const body = await request.json() as AdminReservationBody;
-  const { activity, date, hours, name, payment, price } = body;
+  const input = parseReservation(await readJson(request), { emailRequired: false });
+  if (typeof input === 'string') return json({ error: input }, 400);
+  const closed = closedReason(input.date, input.hours, await getSettings(env.DB, input.activity), new Date());
+  if (closed) return json({ error: closed }, 400);
 
-  if (!activity || !date || !hours?.length || !name || !payment) {
-    return json({ error: 'Chybí povinné pole.' }, 400);
-  }
-
-  const id = await insertIfFree(env.DB, {
-    activity, date, hours, name, payment,
-    price: price ?? 0,
-    spots: body.spots ?? 1,
-    email: body.email ?? '',
-    phone: body.phone ?? '',
-    note: body.note ?? '',
-    cancel_token: null,
-    confirmed_at: new Date().toISOString(),
-  });
-  if (id === null) return json({ error: 'Vybraný termín je obsazen.' }, 409);
+  const id = await insertIfFree(env.DB, { ...input, cancel_token: null, confirmed_at: new Date().toISOString() });
+  if (id === null) return takenResponse(env, input, 'Vybraný termín je obsazen.');
 
   return json({ ok: true, id }, 201);
 }
@@ -376,7 +343,7 @@ async function handleGetBlocked(request: Request, env: Env): Promise<Response> {
 }
 
 async function handlePostBlocked(request: Request, env: Env): Promise<Response> {
-  const body = await request.json() as BlockedSlotBody;
+  const body = await readJson(request) as unknown as BlockedSlotBody;
   const { activity, type, dow, date, hours } = body;
 
   if (!activity || !type) return json({ error: 'Chybí activity nebo type.' }, 400);
@@ -403,7 +370,7 @@ async function handlePatchBlocked(request: Request, env: Env): Promise<Response>
   const id = idStr ? parseInt(idStr, 10) : NaN;
   if (isNaN(id)) return json({ error: 'Invalid id' }, 400);
 
-  const body = await request.json() as BlockedSlotBody;
+  const body = await readJson(request) as unknown as BlockedSlotBody;
   const { type, dow, date, hours, note, note_public } = body;
 
   if (!type) return json({ error: 'Chybí type.' }, 400);
@@ -501,6 +468,19 @@ async function handleCancelReservation(request: Request, env: Env): Promise<Resp
  * volající pak servíruje statický obsah (Pages automaticky, dev Worker přes ASSETS).
  */
 export async function routeRequest(
+  request: Request,
+  env: Env,
+  ctx: WaitUntilCtx,
+): Promise<Response | null> {
+  try {
+    return await dispatch(request, env, ctx);
+  } catch (err) {
+    if (err instanceof BadBody) return json({ error: 'Nečitelná data.' }, 400);
+    throw err;
+  }
+}
+
+async function dispatch(
   request: Request,
   env: Env,
   ctx: WaitUntilCtx,

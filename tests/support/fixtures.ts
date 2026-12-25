@@ -74,6 +74,10 @@ export class Db {
   setVerification(activity: string, on: boolean) {
     return this.sql('UPDATE settings SET email_verification = ? WHERE activity = ?', on ? 1 : 0, activity);
   }
+  /** Sezóna „MM-DD“ včetně obou dnů; null = celoročně. */
+  setSeason(activity: string, from: string | null, to: string | null) {
+    return this.sql('UPDATE settings SET season_from = ?, season_to = ? WHERE activity = ?', from, to, activity);
+  }
   /** Obsah zóny seřazený jako na webu. */
   async zone(zone: string): Promise<{ id: number; sort: number; hidden: number; visibility: string; data: Record<string, unknown> }[]> {
     const rows = await this.sql<{ id: number; sort: number; hidden: number; visibility: string; data: string }>(

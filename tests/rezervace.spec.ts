@@ -99,7 +99,10 @@ test.describe('A03 Výběr termínu', () => {
     await forward.click();
     await expect(slot(page, CT, 14)).toHaveClass(/busy/);
     await forward.click();
+    // Druhé načtení zobrazeného týdne musí skončit dřív než to pozdržené, jinak by závadu zakrylo.
+    const reloaded = page.waitForResponse((r) => r.url().includes(`from=${iso(day(7))}`));
     await back.click();
+    await (await reloaded).finished();
     await expect(slot(page, CT, 14)).toHaveClass(/busy/);
     await release();
     knownDefect('Kalendář nehlídá pořadí odpovědí: při rychlém listování ukáže obsazený termín jako volný.');

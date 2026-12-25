@@ -120,7 +120,10 @@ test.describe('A11 Prohlížení rezervací', () => {
     await forward.click();
     await expect(rows(page)).toContainText(['Příští týden']);
     await forward.click();
+    // Druhé načtení zobrazeného týdne musí skončit dřív než to pozdržené, jinak by závadu zakrylo.
+    const reloaded = page.waitForResponse((r) => r.url().includes(`from=${iso(day(7))}`));
     await back.click();
+    await (await reloaded).finished();
     await expect(rows(page)).toContainText(['Příští týden']);
     await release();
     knownDefect('Kalendář nehlídá pořadí odpovědí: při rychlém listování ukáže rezervace jiného týdne.');
@@ -193,6 +196,8 @@ test.describe('A12 Ruční přidání rezervace', () => {
     const url = '/api/reservations/admin';
     expect((await manager.post(url, { data: reservation({ name: '' }) })).status()).toBe(400);
     expect((await manager.post(url, { data: reservation({ hours: [] }) })).status()).toBe(400);
+    expect((await manager.post(url, { data: reservation({ email: 'nesmysl' }) })).status()).toBe(400);
+    expect((await manager.post(url, { data: reservation({ hours: [3] }) })).status()).toBe(400);
     await db.addReservation({ activity: 'gym', hours: [14], spots: 14 });
     expect((await manager.post(url, { data: reservation({ activity: 'gym', hours: [14] }) })).status()).toBe(201);
     expect((await manager.post(url, { data: reservation({ activity: 'gym', hours: [14] }) })).status()).toBe(409);
@@ -311,10 +316,20 @@ test.describe('A14 Úprava rezervace', () => {
 
   test('A14 neplatný e-mail se neuloží', async ({ manager, db }) => {
     const { id } = await db.addReservation();
-    expect((await manager.patch(`/api/reservations/${id}`, { data: { email: 'nesmysl' } })).status()).toBeLessThan(500);
-    const [{ email }] = await db.reservations();
-    knownDefect('Úprava rezervace uloží i neplatný e-mail.');
-    expect(email).toBe('jana@test.invalid');
+    expect((await manager.patch(`/api/reservations/${id}`, { data: { email: 'nesmysl', name: 'Změna' } })).status()).toBe(400);
+    expect(await db.reservations()).toMatchObject([{ email: 'jana@test.invalid', name: 'Jana Testová' }]);
+    // Prázdný e-mail je povolený: ručně přidaná rezervace ho mít nemusí.
+    expect((await manager.patch(`/api/reservations/${id}`, { data: { email: '' } })).status()).toBe(200);
+  });
+
+  test('A14 hodiny nejdou rozšířit mimo otevírací dobu ani do blokace, zkrátit ano', async ({ manager, db }) => {
+    const { id } = await db.addReservation({ hours: [20] });
+    const patch = async (hours: number[]) => (await manager.patch(`/api/reservations/${id}`, { data: { hours } })).status();
+    expect(await patch([20, 21])).toBe(400);
+    await db.addBlock({ hours: [18, 20] });
+    expect(await patch([18, 19, 20])).toBe(409);
+    expect(await patch([19, 20])).toBe(200);
+    expect(await patch([20])).toBe(200);
   });
 
   test('A14 posilovna: hodiny jdou rozšířit, dokud je volná kapacita', async ({ manager, db }) => {

@@ -85,6 +85,10 @@ function createDatabase() {
   const seed = `
 INSERT INTO users (id, email, name, password_hash, created_at)
 VALUES (1, '${ADMIN_EMAIL}', 'Testovací správce', '${hash}', '2026-01-01T00:00:00.000Z');
+-- Většina testů běží s kurtem otevřeným celoročně, aby výsledek nezávisel na ročním období.
+-- Skutečné hodnoty z migrace zůstávají v migrated_settings a mají vlastní testy (tests/provoz.spec.ts).
+CREATE TABLE migrated_settings AS SELECT * FROM settings;
+UPDATE settings SET season_from = NULL, season_to = NULL;
 CREATE TABLE seed_users AS SELECT * FROM users;
 CREATE TABLE seed_content_objects AS SELECT * FROM content_objects;
 CREATE TABLE seed_settings AS SELECT * FROM settings;`;

@@ -1,5 +1,5 @@
 import {
-  test, expect, knownDefect, reservation, openReservation, slot, day, iso, dmy, CT, PA, type Db,
+  test, expect, reservation, openReservation, slot, day, iso, dmy, CT, PA, type Db,
 } from './support/fixtures.ts';
 
 const post = '/api/reservations';
@@ -140,42 +140,63 @@ test.describe('A04 Kontroly na serveru', () => {
   });
 
   const yesterday = new Date(Date.now() - 86400000);
-  const ACCEPTED_BY_MISTAKE = [
+  const REFUSED: { name: string; data: Record<string, unknown> }[] = [
     { name: 'neplatný e-mail', data: reservation({ email: 'neni-email' }) },
     { name: 'datum v minulosti', data: reservation({ date: iso(yesterday) }) },
     { name: 'hodinu mimo kalendář (3:00)', data: reservation({ hours: [3] }) },
     { name: 'neznámou aktivitu', data: reservation({ activity: 'bazen' }) },
     { name: 'záporný počet míst', data: reservation({ activity: 'gym', spots: -5 }) },
+    { name: 'nula míst', data: reservation({ activity: 'gym', spots: 0 }) },
+    { name: 'necelý počet míst', data: reservation({ activity: 'gym', spots: 1.5 }) },
+    { name: 'dvě místa na kurtu', data: reservation({ spots: 2 }) },
+    { name: 'neexistující datum', data: reservation({ date: '2027-02-30' }) },
+    { name: 'opakovanou hodinu', data: reservation({ hours: [14, 14] }) },
+    { name: 'hodinu, která není číslo', data: { ...reservation(), hours: ['14'] } },
+    { name: 'neznámý způsob platby', data: reservation({ payment: 'zdarma' }) },
+    { name: 'e-mail s vloženou hlavičkou', data: reservation({ email: 'a@test.invalid\r\nBcc: b@test.invalid' }) },
+    { name: 'jméno z mezer', data: reservation({ name: '   ' }) },
   ];
-  for (const { name, data } of ACCEPTED_BY_MISTAKE) {
-    test(`A04 server odmítne ${name}`, async ({ api, db }) => {
+  for (const { name, data } of REFUSED) {
+    test(`A04 server odmítne ${name}`, async ({ api, db, mail }) => {
       const res = await api.post(post, { data });
-      expect(res.status()).toBeLessThan(500);
-      const rows = await db.reservations();
-      knownDefect(`Server přijme ${name}; kontroluje to jen formulář.`);
-      expect(rows).toEqual([]);
+      expect(res.status()).toBe(400);
+      expect((await res.json() as { error: string }).error).toBeTruthy();
+      expect(await db.reservations()).toEqual([]);
+      expect(await mail.requests()).toEqual([]);
     });
   }
 
   test('A04 server odmítne rezervaci na blokovaný termín', async ({ api, db }) => {
     await db.addBlock({ hours: [14] });
-    expect((await api.post(post, { data: reservation({ hours: [14] }) })).status()).toBeLessThan(500);
-    const rows = await db.reservations();
-    knownDefect('Server blokace nekontroluje, hlídá je jen kalendář v prohlížeči.');
-    expect(rows).toEqual([]);
+    await db.addBlock({ type: 'recurring', date: null, dow: 5 });
+    await db.addBlock({ activity: 'gym', type: 'recurring', date: null, dow: 4, hours: [9] });
+    const send = (over: Parameters<typeof reservation>[0]) => api.post(post, { data: reservation(over) });
+    const refused = await send({ hours: [13, 14] });
+    expect(refused.status()).toBe(409);
+    expect(await refused.json()).toEqual({ error: 'Vybraný termín je blokovaný.' });
+    expect((await send({ date: iso(day(PA)), hours: [10] })).status()).toBe(409);
+    expect((await send({ date: iso(day(7 + PA)), hours: [18] })).status()).toBe(409);
+    expect((await send({ activity: 'gym', hours: [9] })).status()).toBe(409);
+    expect(await db.reservations()).toEqual([]);
+    expect((await send({ hours: [9] })).status()).toBe(201);
+    expect((await send({ activity: 'gym', hours: [14] })).status()).toBe(201);
   });
 
   test('A04 server neuloží cenu podvrženou prohlížečem', async ({ api, db }) => {
-    expect((await api.post(post, { data: reservation({ price: 0 }) })).status()).toBeLessThan(500);
-    const wrong = (await db.reservations()).filter((r) => r.price !== 200);
-    knownDefect('Cenu posílá prohlížeč a server ji nepřepočítá, projde i 0 Kč.');
-    expect(wrong).toEqual([]);
+    expect((await api.post(post, { data: reservation({ price: 0 }) })).status()).toBe(201);
+    expect((await api.post(post, { data: reservation({ activity: 'gym', hours: [9], spots: 3, price: -100 }) })).status()).toBe(201);
+    expect((await db.reservations()).map((r) => r.price)).toEqual([200, 300]);
   });
 
-  test('A04 nečitelná data vrátí 400', async ({ api }) => {
-    const res = await api.post(post, { headers: { 'Content-Type': 'application/json' }, data: Buffer.from('{nesmysl') });
-    knownDefect('Nečitelná data skončí chybou 500.');
-    expect(res.status()).toBe(400);
+  test('A04 nečitelná data vrátí 400', async ({ api, manager, db }) => {
+    const { id } = await db.addReservation();
+    for (const [ctx, method, url] of [[api, 'POST', post], [manager, 'POST', `${post}/admin`], [manager, 'PATCH', `${post}/${id}`],
+      [manager, 'POST', '/api/blocked'], [manager, 'PATCH', '/api/settings?activity=tenis']] as const) {
+      for (const body of ['{nesmysl', 'null', '[]']) {
+        const res = await ctx.fetch(url, { method, headers: { 'Content-Type': 'application/json' }, data: Buffer.from(body) });
+        expect(res.status(), `${method} ${url} ${body}`).toBe(400);
+      }
+    }
   });
 });
 

@@ -22,7 +22,9 @@
     "db:migrate:0008:local": "wrangler d1 execute sokol-kramolna-db --local --file=migrations/0008_media.sql",
     "db:migrate:0008": "wrangler d1 execute sokol-kramolna-db --file=migrations/0008_media.sql",
     "db:migrate:0009:local": "wrangler d1 execute sokol-kramolna-db --local --file=migrations/0009_revision_actions.sql",
-    "db:migrate:0009": "wrangler d1 execute sokol-kramolna-db --file=migrations/0009_revision_actions.sql"
+    "db:migrate:0009": "wrangler d1 execute sokol-kramolna-db --file=migrations/0009_revision_actions.sql",
+    "db:migrate:0010:local": "wrangler d1 execute sokol-kramolna-db --local --file=migrations/0010_opening_hours.sql",
+    "db:migrate:0010": "wrangler d1 execute sokol-kramolna-db --file=migrations/0010_opening_hours.sql"
   },
   "dependencies": {
     "react": "^19.2.6",

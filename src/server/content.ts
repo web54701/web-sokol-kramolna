@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 
+import { readJson } from './http.ts';
 import { requireAuth, type AuthEnv } from './auth.ts';
 
 const REVISIONS_KEPT = 20;
@@ -124,7 +125,7 @@ export async function handleCreateContent(request: Request, env: AuthEnv): Promi
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
 
-  const body = await request.json() as { zone?: string; type?: string; data?: unknown; sort?: number };
+  const body = await readJson(request) as { zone?: string; type?: string; data?: unknown; sort?: number };
   if (!body.zone || !body.type || !validData(body.data)) {
     return json({ error: 'Chybí zone, type nebo platná data.' }, 400);
   }
@@ -155,7 +156,7 @@ export async function handlePatchContent(request: Request, env: AuthEnv): Promis
   const id = parseInt(new URL(request.url).pathname.split('/').pop() ?? '', 10);
   if (isNaN(id)) return json({ error: 'Invalid id' }, 400);
 
-  const body = await request.json() as {
+  const body = await readJson(request) as {
     data?: unknown;
     hidden?: boolean;
     visibility?: string;
@@ -229,7 +230,7 @@ export async function handleReorderContent(request: Request, env: AuthEnv): Prom
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
 
-  const body = await request.json() as { zone?: string; ids?: number[] };
+  const body = await readJson(request) as { zone?: string; ids?: number[] };
   if (!body.zone || !Array.isArray(body.ids) || body.ids.some(i => typeof i !== 'number')) {
     return json({ error: 'Chybí zone nebo ids.' }, 400);
   }

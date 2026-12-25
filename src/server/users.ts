@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 
+import { readJson } from './http.ts';
 import { requireAuth, type AuthEnv } from './auth.ts';
 import { hashPassword } from './password.ts';
 
@@ -26,7 +27,7 @@ export async function handleCreateUser(request: Request, env: AuthEnv): Promise<
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
 
-  const body = await request.json() as { email?: string; password?: string; name?: string };
+  const body = await readJson(request) as { email?: string; password?: string; name?: string };
   const email = body.email?.trim();
   if (!email || !email.includes('@')) return json({ error: 'Zadejte platný e-mail.' }, 400);
   if (!body.password || body.password.length < MIN_PASSWORD_LENGTH) {
@@ -51,7 +52,7 @@ export async function handlePatchUser(request: Request, env: AuthEnv): Promise<R
   const id = parseInt(new URL(request.url).pathname.split('/').pop() ?? '', 10);
   if (isNaN(id)) return json({ error: 'Invalid id' }, 400);
 
-  const body = await request.json() as { name?: string; password?: string };
+  const body = await readJson(request) as { name?: string; password?: string };
 
   if (body.name !== undefined) {
     await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(body.name.trim(), id).run();

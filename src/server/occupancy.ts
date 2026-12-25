@@ -5,22 +5,27 @@
 // nemohou oba uvidět tentýž termín jako volný. Kontrolu nikdy nevytahovat do
 // samostatného SELECT před zápisem.
 
-/** Kolik míst je v jedné hodině. Kurt je jeden, posilovna má 15 míst. */
-export const CAPACITY: Record<string, number> = { tenis: 1, gym: 15 };
+import { ACTIVITIES, type Activity } from '../shared/reservation-rules.ts';
+import type { ReservationInput } from './reservation-input.ts';
 
-export interface NewReservation {
-  activity: string;
-  date: string;
-  hours: number[];
-  spots: number;
-  name: string;
-  email: string;
-  phone: string;
-  note: string;
-  payment: string;
-  price: number;
+export interface NewReservation extends ReservationInput {
   cancel_token: string | null;
   confirmed_at: string | null;
+}
+
+/**
+ * Podmínka: v žádné z požadovaných hodin není blokace. Parametry jsou SQL výrazy;
+ * `keep` jsou hodiny, které rezervace už má — ty jí pozdější blokace nebere.
+ */
+function notBlocked(p: { activity: string; date: string; hours: string; keep?: string }): string {
+  return `NOT EXISTS (
+    SELECT 1 FROM json_each(${p.hours}) AS wanted, blocked_slots AS block
+    WHERE block.activity = ${p.activity}
+      AND ((block.type = 'recurring' AND block.dow = CAST(strftime('%w', ${p.date}) AS INTEGER))
+        OR (block.type = 'specific' AND block.date = ${p.date}))
+      AND (block.hours IS NULL OR wanted.value IN (SELECT value FROM json_each(block.hours)))
+      ${p.keep ? `AND wanted.value NOT IN (SELECT value FROM json_each(${p.keep}))` : ''}
+  )`;
 }
 
 /**
@@ -39,27 +44,37 @@ function fits(p: { activity: string; date: string; hours: string; spots: string;
   )`;
 }
 
-/** Uloží rezervaci, jen pokud je ve všech hodinách místo. Vrátí její číslo, nebo null při obsazení. */
+/** Uloží rezervaci, jen pokud je ve všech hodinách místo a žádná blokace. Vrátí její číslo, jinak null. */
 export async function insertIfFree(db: D1Database, r: NewReservation): Promise<number | null> {
   const result = await db.prepare(
     `INSERT INTO reservations (activity, date, hours, spots, name, email, phone, note, payment, price, created_at, cancel_token, confirmed_at)
      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
-     WHERE ${fits({ activity: '?1', date: '?2', hours: '?3', spots: '?4', capacity: '?14' })}`
+     WHERE ${fits({ activity: '?1', date: '?2', hours: '?3', spots: '?4', capacity: '?14' })}
+       AND ${notBlocked({ activity: '?1', date: '?2', hours: '?3' })}`
   ).bind(
     r.activity, r.date, JSON.stringify(r.hours), r.spots, r.name, r.email, r.phone, r.note,
-    r.payment, r.price, new Date().toISOString(), r.cancel_token, r.confirmed_at, CAPACITY[r.activity] ?? 1,
+    r.payment, r.price, new Date().toISOString(), r.cancel_token, r.confirmed_at, ACTIVITIES[r.activity].capacity,
   ).run();
   return result.meta.changes > 0 ? result.meta.last_row_id : null;
 }
 
-/** Změní hodiny rezervace, jen pokud se do nich vejde vedle ostatních. */
-export async function updateHoursIfFree(db: D1Database, id: number, activity: string, hours: number[]): Promise<boolean> {
+/** Změní hodiny rezervace, jen pokud se do nich vejde vedle ostatních a nové hodiny nejsou blokované. */
+export async function updateHoursIfFree(db: D1Database, id: number, activity: Activity, hours: number[]): Promise<boolean> {
   const result = await db.prepare(
     `UPDATE reservations SET hours = ?1
      WHERE id = ?2 AND ${fits({
       activity: 'reservations.activity', date: 'reservations.date', hours: '?1',
       spots: 'reservations.spots', capacity: '?3', except: 'reservations.id',
+    })} AND ${notBlocked({
+      activity: 'reservations.activity', date: 'reservations.date', hours: '?1', keep: 'reservations.hours',
     })}`
-  ).bind(JSON.stringify(hours), id, CAPACITY[activity] ?? 1).run();
+  ).bind(JSON.stringify(hours), id, ACTIVITIES[activity].capacity).run();
   return result.meta.changes > 0;
+}
+
+/** Zasahuje do termínu blokace? Jen pro znění hlášky po odmítnutí — o přijetí rozhoduje samotný zápis. */
+export async function isBlocked(db: D1Database, activity: Activity, date: string, hours: number[]): Promise<boolean> {
+  const row = await db.prepare(`SELECT ${notBlocked({ activity: '?1', date: '?2', hours: '?3' })} AS free`)
+    .bind(activity, date, JSON.stringify(hours)).first<{ free: number }>();
+  return row?.free === 0;
 }
