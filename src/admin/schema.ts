@@ -10,7 +10,6 @@ export type FieldWidget =
   | 'icon'        // výběr ikony z registru Icon
   | 'image'       // cesta k obrázku s výběrem z knihovny médií
   | 'lines'       // pole řádků (string[]) jako textarea
-  | 'contact_hours'  // řádky provozní doby globálních kontaktů
   | 'doc_sections';  // sekce dokumentu (provozní řád): nadpis + odrážky
 
 export type FieldDef = {
@@ -73,13 +72,11 @@ export const TYPES: Record<string, TypeDef> = {
       { key: 'phone', label: 'Telefon', widget: 'text' },
       { key: 'email', label: 'E-mail', widget: 'text' },
       { key: 'addressLines', label: 'Adresa (řádky)', widget: 'lines' },
-      { key: 'hoursTitle', label: 'Nadpis provozní doby', widget: 'text' },
-      { key: 'hours', label: 'Provozní doba', widget: 'contact_hours' },
-      { key: 'hoursNote', label: 'Poznámka k provozní době', widget: 'multiline' },
+      { key: 'hoursNote', label: 'Poznámka pod otevírací dobou na Kontaktu', widget: 'multiline', help: 'Samotné hodiny tenisu a posilovny se mění ve Správě rezervací (ozubené kolo).' },
     ],
     empty: {
       orgName: '', phone: '', email: '', addressLines: [],
-      hoursTitle: '', hours: [], hoursNote: '',
+      hoursNote: '',
     },
   },
   footer_link: {

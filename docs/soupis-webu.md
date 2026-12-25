@@ -291,10 +291,10 @@ Mimo web běží ještě samostatný cron Worker bez veřejné funkce (A35).
 
 - **Kdo:** správce rezervací.
 - **Postup:** 1. ozubené kolo ve Správě, 2. nastaví sezónu (nebo „Otevřeno celoročně“) a hodiny pro Po–Pá a So–Ne, 3. Uložit otevírací dobu. Platí zvlášť pro tenis a posilovnu.
-- **Správně:** podle nastavení se řídí kalendář, panel Otevírací doba na stránce sportoviště i kontrola na serveru. Dříve přijaté rezervace zůstanou. **[T]**
+- **Správně:** podle nastavení se řídí kalendář, kontrola na serveru a otevírací doba na úvodu, na Kontaktu i na stránce sportoviště. Tenis a posilovna mají každý svoje hodiny. Dříve přijaté rezervace zůstanou. **[T]**
 - **Chybně:** nesmyslné hodiny nebo datum server odmítne (400). **[T]**
 - **Uloží se:** nastavení aktivity. Výchozí hodnoty z migrace 0010: tenis 1. 4.–31. 10., Po–Pá 8–21, So–Ne 9–20; posilovna celoročně, Po–Pá 6–22, So–Ne 8–20.
-- **Pozor:** „Provozní doba areálu“ na úvodu a na Kontaktu je samostatný text z administrace a tímto se nemění.
+- **Pozor:** hodiny se jinde v administraci neupravují; v Kontaktních údajích zůstala jen poznámka pod nimi.
 
 ### Administrátor webu (`/admin`)
 
@@ -476,7 +476,7 @@ Všude ověřit: stránka nejde posunout do strany, text se neořezává, tlač�
 | Skutečné telefony, tablety a jiné prohlížeče | Zkoušeno jen v Chromiu s nastavenou šířkou |
 | Čtečky obrazovky, ovládání klávesnicí, rychlost | Není součástí zadání |
 | Živá editace každého jednotlivého pole | Vyzkoušen byl nadpis úvodu, karta a menu; ostatní jen z kódu |
-| Editor provozní doby, editor provozního řádu, úprava e-mailových šablon | Obrazovky jsem otevřel, změny neukládal |
+| Editor provozního řádu, úprava e-mailových šablon | Obrazovky jsem otevřel, změny neukládal |
 
 ---
 

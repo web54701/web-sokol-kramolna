@@ -1,5 +1,6 @@
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
+import { OpeningHours, OPENING_HINT } from '../components/OpeningHours';
 import { useZoneAll, useSingletonObject, useGlobalContact, visibilityClass } from '../content/hooks';
 import { useEdit } from '../content/edit-context';
 import { EditableText, EditableIcon, RowActions, AddRowSlot } from '../content/editable';
@@ -7,8 +8,6 @@ import type { PageheadData, ContactCardData, ContactGlobalData, MapData } from '
 import type { Route } from '../types';
 
 type Props = { onNavigate: (route: Route) => void; isAdmin?: boolean; onAdminActivate?: () => void };
-
-const DOW_FULL = ['Neděle', 'Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota'];
 
 function cardBig(card: ContactCardData, contact: ContactGlobalData): string {
   switch (card.bigSource) {
@@ -27,11 +26,6 @@ export function KontaktPage({ onNavigate, isAdmin, onAdminActivate }: Props) {
   const contact = useGlobalContact();
 
   const cards = edit.enabled ? allCards : allCards.filter((c) => !c.hidden);
-
-  const today = new Date();
-  const dayOfWeek = today.getDay();
-  const isWeekendToday = dayOfWeek === 0 || dayOfWeek === 6;
-  const todayName = DOW_FULL[dayOfWeek];
 
   const saveHead = (patch: Partial<PageheadData>) => {
     if (head) void edit.patchData(head.id, { ...head.data, ...patch });
@@ -81,21 +75,12 @@ export function KontaktPage({ onNavigate, isAdmin, onAdminActivate }: Props) {
               />
 
               <section className="sk-panel sk-hours" style={{ marginTop: 2 }}>
-                <h3>{contact.hoursTitle}</h3>
-                <div className="skp-hours-table">
-                  {contact.hours.map((row, i) => {
-                    const isToday = row.weekend === isWeekendToday;
-                    return (
-                      <div key={i} className={'row' + (isToday ? ' today' : '')}>
-                        <span className="d">
-                          {row.days}
-                          {isToday && <span style={{ fontWeight: 400, marginLeft: 6 }}>({todayName})</span>}
-                        </span>
-                        <span>{row.time}</span>
-                      </div>
-                    );
-                  })}
-                </div>
+                <h3>Otevírací doba</h3>
+                <h4>Tenis</h4>
+                <OpeningHours mode="tenis" today />
+                <h4>Posilovna</h4>
+                <OpeningHours mode="gym" today />
+                {edit.enabled && <p className="note">{OPENING_HINT}</p>}
                 <p className="note">{contact.hoursNote}</p>
               </section>
             </div>

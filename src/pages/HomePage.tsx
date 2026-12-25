@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon';
 import { IconByName } from '../components/IconByName';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
+import { OpeningHours, OPENING_HINT } from '../components/OpeningHours';
 import { useZoneAll, useSingletonObject, useGlobalContact, visibilityClass, type ZoneObject } from '../content/hooks';
 import { useEdit } from '../content/edit-context';
 import { EditableText, EditableImage, EditableIcon, EditableNote, HideToggle, CardOverlay, AddCardSlot } from '../content/editable';
@@ -142,12 +143,12 @@ function ActionCard({ card, onNavigate }: { card: ZoneObject<ActionCardData>; on
 }
 
 /** Poznámka v editaci: data sloupce se spravují v globálním nastavení. */
-function SettingsNote({ what }: { what: string }) {
+function SettingsNote({ kind }: { kind: string }) {
   const { enabled } = useEdit();
   if (!enabled) return null;
   return (
     <div className="sk-ed-note">
-      <Icon.gear size={12} /> {what} se přebírá z nastavení → Kontaktní údaje.
+      <Icon.gear size={12} /> {kind === 'hours' ? OPENING_HINT : `${SETTINGS_LABEL[kind]} se přebírá z nastavení → Kontaktní údaje.`}
     </div>
   );
 }
@@ -178,15 +179,16 @@ function InfoCol({ col }: { col: ZoneObject<InfoColData> }) {
         <p>{contact.phone}<br />{contact.email}</p>
       )}
       {kind === 'hours' && (
-        <ul>
-          {contact.hours.map((h, i) => (
-            <li key={i}><span className="k">{h.daysShort}</span>{h.time}</li>
-          ))}
-        </ul>
+        <>
+          <h5>Tenis</h5>
+          <OpeningHours mode="tenis" short />
+          <h5>Posilovna</h5>
+          <OpeningHours mode="gym" short />
+        </>
       )}
 
       {/* Volitelný uživatelský text na konci sloupce — v libovolné kategorii lze přidat/odebrat/upravit.
-          U adresy/kontaktu (obsah je odstavec) přidáme horní mezeru jako u provozní doby (seznam). */}
+          U adresy/kontaktu (obsah je odstavec) přidáme horní mezeru jako u otevírací doby. */}
       <EditableNote
         value={body}
         onSave={(t) => save({ ...col.data, body: t })}
@@ -194,7 +196,7 @@ function InfoCol({ col }: { col: ZoneObject<InfoColData> }) {
       />
 
       {/* Hint o zdroji dat (pouze editace, pouze datové kategorie) — přišpendlený ke dnu. */}
-      {kind !== 'text' && <SettingsNote what={SETTINGS_LABEL[kind]} />}
+      {kind !== 'text' && <SettingsNote kind={kind} />}
     </div>
   );
 }
@@ -202,5 +204,4 @@ function InfoCol({ col }: { col: ZoneObject<InfoColData> }) {
 const SETTINGS_LABEL: Record<string, string> = {
   address: 'Adresa',
   contact: 'Telefon a e-mail',
-  hours: 'Provozní doba',
 };

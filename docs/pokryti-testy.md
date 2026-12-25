@@ -1,6 +1,6 @@
 # Přehled pokrytí testy
 
-Akce A01–A36 odpovídají [soupisu webu](soupis-webu.md). Celou sadu (388 testů) spustí `npm test`.
+Akce A01–A36 odpovídají [soupisu webu](soupis-webu.md). Celou sadu (389 testů) spustí `npm test`.
 
 **✘** označuje test známé závady: popisuje správné chování, web ho zatím nesplňuje. Sada kvůli němu neselže; ohlásí se, až závada zmizí.
 
@@ -45,7 +45,7 @@ Všech 36 akcí má alespoň jeden test.
 | **A33** Změna hesla | `admin-ucty.spec.ts` | nové heslo platí, staré ne a uživatel je všude odhlášen<br>server odmítne krátké heslo a neplatné číslo, staré heslo platí dál<br>změna jména heslo ani přihlášení nezmění<br>po změně vlastního hesla se ukáže přihlášení<br>+ oprávnění (viz níže) |
 | **A34** Smazání uživatele | `admin-ucty.spec.ts` | po potvrzení účet zmizí a už se nepřihlásí<br>vlastní (a tedy ani poslední) účet smazat nejde<br>+ oprávnění (viz níže) |
 | **A35** Měsíční kontrola poštovního přístupu | `cron.spec.ts` | platný přístup: správci odejde „v pořádku“<br>neplatný přístup: správci odejde „expiroval“ s chybou<br>spouští se 1. den v měsíci v 9:00 UTC<br>*Skutečné spuštění v Cloudflare test neověří, jen zápis v nastavení a kód úlohy.* |
-| **A36** Sezóna a otevírací doba | `sprava-rezervaci.spec.ts`, `provoz.spec.ts` | změna se projeví v kalendáři správce i zákazníka, na Přehledu a na serveru<br>sezónu lze zapnout, změnit i zrušit<br>neplatné hodnoty server odmítne, chyba se ukáže a nic se nezmění<br>rezervace přijatá před zkrácením otevírací doby zůstane ve správě vidět |
+| **A36** Sezóna a otevírací doba | `sprava-rezervaci.spec.ts`, `provoz.spec.ts` | změna se projeví v kalendáři správce i zákazníka, na Přehledu a na serveru<br>sezónu lze zapnout, změnit i zrušit<br>neplatné hodnoty server odmítne, chyba se ukáže a nic se nezmění<br>rezervace přijatá před zkrácením otevírací doby zůstane ve správě vidět<br>úvod, Kontakt i Přehled ukazují stejné hodiny, tenis a posilovna mají každý svoje |
 
 ## Oprávnění
 
@@ -76,7 +76,7 @@ Soubor `provoz.spec.ts` ověřuje společná pravidla kalendáře a serveru: sez
 | Do správy se zatím vstupuje pěti kliknutími na logo | A10 pět kliknutí na logo ukáže štítek a záložku Správa; A10 bez přihlášení nelze přístup do správy rezervací získat žádnou cestou (✘ do kroku 05) |
 | Nepotvrzená rezervace drží termín 60 minut, lhůta je na webu i v e-mailu | A03 nepotvrzená rezervace drží termín 60 minut, potvrzená trvale; A07 po 60 minutách potvrdit nejde a termín je volný; A13 po lhůtě ve správě není; potvrdit ji jde, jen když je termín pořád volný; A04 lhůtu 60 minut uvádí souhrn před odesláním, závěr i e-mail |
 | Odkaz v e-mailu ukáže rezervaci, potvrdí nebo zruší ji až tlačítko | A07 odkaz z doručené zprávy ukáže rezervaci, potvrdí ji až tlačítko; A08 odkaz z doručené zprávy ukáže rezervaci, smaže ji až tlačítko a termín se uvolní |
-| Kalendář i server se řídí sezónou a otevírací dobou | A03 kalendář nabízí jen otevírací dobu, zavřenou hodinu nejde vybrat; A03 mimo sezónu je kalendář zavřený a řekne proč; A04 server odmítne hodinu mimo otevírací dobu, krajní hodiny přijme; A04 server odmítne termín mimo sezónu, změna sezóny platí hned; A36 změna se projeví v kalendáři správce i zákazníka, na Přehledu a na serveru |
+| Kalendář i server se řídí sezónou a otevírací dobou | A03 kalendář nabízí jen otevírací dobu, zavřenou hodinu nejde vybrat; A03 mimo sezónu je kalendář zavřený a řekne proč; A04 server odmítne hodinu mimo otevírací dobu, krajní hodiny přijme; A04 server odmítne termín mimo sezónu, změna sezóny platí hned; A36 změna se projeví v kalendáři správce i zákazníka, na Přehledu a na serveru; A36 úvod, Kontakt i Přehled ukazují stejné hodiny, tenis a posilovna mají každý svoje |
 | Smazání správcem se nejdřív zeptá, potom zákazníkovi odejde e-mail | A15 po potvrzení dotazu rezervace zmizí, termín se uvolní a zákazník dostane e-mail o zrušení; A15 zamítnutý dotaz nic nesmaže ani neodešle; A15 když e-mail o zrušení neodejde, správce se to dozví na místě i upozorněním |
 
 ## Zobrazení

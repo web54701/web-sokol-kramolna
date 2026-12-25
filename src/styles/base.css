@@ -235,6 +235,13 @@
 .sk-hours .row .d { font-weight: 600; color: var(--sk-green-800); }
 .sk-hours .note { margin-top: 12px; font-size: 13px; color: var(--sk-mute); line-height: 1.5; }
 
+/* Tenis a Posilovna pod sebou (Kontakt) */
+.sk-hours h4 { margin: 16px 0 2px; font-size: 15px; color: var(--sk-green-800); }
+.sk-hours h3 + h4 { margin-top: 0; }
+.sk-opening .t { white-space: nowrap; }
+.sk-opening .now { font-weight: 400; }
+.sk-opening .today, .sk-opening .today .d { color: var(--sk-rust-dark); }
+
 /* Calendar */
 .sk-cal-panel {
   background: var(--sk-cream-50);
@@ -435,9 +442,12 @@
   line-height: 1.55;
   color: var(--sk-ink-soft);
 }
-.sk-info-col ul { list-style: none; padding: 0; }
-.sk-info-col .k { font-weight: 600; color: var(--sk-green-800); display: inline-block; min-width: 64px; }
-/* Mezera nad uživatelským textem u adresy/kontaktu — jako mezera pod tabulkou provozní doby. */
+/* Otevírací doba na úvodu: v úzkém sloupci se čas přesune pod dny, sám se neláme. */
+.sk-info-col h5 { margin: 8px 0 0; font-size: 14px; font-weight: 700; color: var(--sk-green-800); }
+.sk-info-col h4 + h5 { margin-top: 0; }
+.sk-info-col .sk-opening .row { display: flex; flex-wrap: wrap; column-gap: 8px; font-size: 14px; line-height: 1.55; color: var(--sk-ink-soft); }
+.sk-info-col .sk-opening .d { min-width: 58px; }
+/* Mezera nad uživatelským textem u adresy/kontaktu — jako mezera pod otevírací dobou. */
 .sk-info-col .sk-info-note-gap { margin-top: 16px; }
 
 /* ---------- Hamburger (hidden on desktop) ---------- */
@@ -556,7 +566,7 @@
     gap: 14px;
   }
   .sk-info-col h4 { font-size: 14px; margin-bottom: 4px; }
-  .sk-info-col p, .sk-info-col li { font-size: 13px; }
+  .sk-info-col p, .sk-info-col li, .sk-info-col h5, .sk-info-col .sk-opening .row { font-size: 13px; }
 
   /* Calendar */
   .sk-cal-panel { padding: 12px 14px; }

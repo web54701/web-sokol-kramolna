@@ -424,12 +424,6 @@ textarea.skp-input { height: 80px; padding-top: 11px; resize: none; }
   padding: 5px 10px; border-radius: 6px; text-transform: uppercase;
 }
 
-.skp-hours-table { width: 100%; }
-.skp-hours-table .row { display: flex; justify-content: space-between; padding: 8px 0; font-size: 14px; border-bottom: 1px solid var(--sk-line-soft); }
-.skp-hours-table .row:last-child { border-bottom: 0; }
-.skp-hours-table .row .d { color: var(--sk-green-800); font-weight: 600; }
-.skp-hours-table .row.today { color: var(--sk-rust-dark); }
-.skp-hours-table .row.today .d { color: var(--sk-rust-dark); }
 
 /* ---------- O nás (rozšířený) ---------- */
 .skp-onas-lead {

@@ -58,17 +58,15 @@ test.describe('A22 Úprava obsahu', () => {
     await openForms(page, db, baseURL!, 'Kontaktní údaje');
     await page.getByRole('button', { name: 'Upravit' }).click();
     await modal(page).getByLabel('Telefon').fill('777 123 000');
-    await modal(page).getByRole('button', { name: '+ Přidat řádek' }).click();
-    const row = modal(page).locator('.cms-hours-row').last().locator('input');
-    await row.nth(0).fill('Svátky');
-    await row.nth(1).fill('Sv');
-    await row.nth(2).fill('zavřeno');
+    // Hodiny mají jediné místo ve Správě rezervací; tady by vznikly druhé, odlišné.
+    await expect(modal(page).locator('label', { hasText: /^Provozní doba|^Otevírací doba/ })).toHaveCount(0);
+    await modal(page).getByLabel('Poznámka pod otevírací dobou').fill('O svátcích zavřeno');
     await save(page);
     await openPage(page, 'home');
     await expect(page.locator('.sk-info-row')).toContainText('777 123 000');
     await openPage(page, 'kontakt');
     await expect(page.locator('.skp-contact-cards')).toContainText('777 123 000');
-    await expect(page.locator('.skp-hours-table')).toContainText('Svátky');
+    await expect(page.locator('.sk-hours')).toContainText('O svátcích zavřeno');
   });
 
   // Všechny sekce formulářů: první textové pole prvního prvku každé zóny.

@@ -61,7 +61,7 @@ test.describe('A01 Zobrazení webu a přechod mezi stránkami', () => {
     await openPage(page, 'kontakt');
     await expect(page.locator('.skp-contact-cards')).toContainText('776 026 304');
     await expect(page.locator('.skp-contact-cards')).toContainText('kramolna@sokol.eu');
-    await expect(page.locator('.skp-hours-table .today')).toContainText('(Středa)');
+    await expect(page.locator('.sk-opening .today')).toHaveText(['Pondělí – Pátek (Středa)8:00 – 21:00', 'Pondělí – Pátek (Středa)6:00 – 22:00']);
     await expect(page.locator('.skp-map iframe')).toHaveAttribute('src', /^https:\/\/mapy\.com\//);
   });
 

@@ -43,7 +43,7 @@ export function useZoneAll<T = Record<string, unknown>>(zone: string): ZoneObjec
 
 const EMPTY_CONTACT: ContactGlobalData = {
   orgName: '', phone: '', email: '', addressLines: [],
-  hoursTitle: '', hours: [], hoursNote: '',
+  hoursNote: '',
 };
 
 export function useGlobalContact(): ContactGlobalData {

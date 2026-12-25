@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { IconByName } from '../components/IconByName';
 import { MediaPickerModal } from './MediaPickerModal';
 import { TYPES, ICON_OPTIONS, type FieldDef } from './schema';
-import type { ContactHoursRow, DocSection } from '../content/types';
+import type { DocSection } from '../content/types';
 
 type Props = {
   title: string;
@@ -107,10 +107,6 @@ function Field({ field, value, onChange }: {
           onChange={(e) => onChange(e.target.value.split('\n'))} />
       )}
 
-      {field.widget === 'contact_hours' && (
-        <HoursEditor rows={Array.isArray(value) ? value as ContactHoursRow[] : []} onChange={onChange} />
-      )}
-
       {field.widget === 'doc_sections' && (
         <DocSectionsEditor sections={Array.isArray(value) ? value as DocSection[] : []} onChange={onChange} />
       )}
@@ -161,33 +157,6 @@ function DocSectionsEditor({ sections, onChange }: { sections: DocSection[]; onC
       <button type="button" className="cms-btn-secondary"
         onClick={() => onChange([...sections, { title: '', items: [] }])}>
         + Přidat sekci
-      </button>
-    </div>
-  );
-}
-
-function HoursEditor({ rows, onChange }: { rows: ContactHoursRow[]; onChange: (rows: ContactHoursRow[]) => void }) {
-  const setRow = (i: number, patch: Partial<ContactHoursRow>) =>
-    onChange(rows.map((r, ri) => (ri === i ? { ...r, ...patch } : r)));
-
-  return (
-    <div className="cms-hours-editor">
-      <div className="cms-hours-row cms-hours-head">
-        <span>Dny</span><span>Zkráceně</span><span>Čas</span><span>Víkend</span><span />
-      </div>
-      {rows.map((r, i) => (
-        <div key={i} className="cms-hours-row">
-          <input className="skp-input" value={r.days} onChange={(e) => setRow(i, { days: e.target.value })} />
-          <input className="skp-input" value={r.daysShort} onChange={(e) => setRow(i, { daysShort: e.target.value })} />
-          <input className="skp-input" value={r.time} onChange={(e) => setRow(i, { time: e.target.value })} />
-          <input type="checkbox" checked={r.weekend} onChange={(e) => setRow(i, { weekend: e.target.checked })}
-            title="Řádek platí pro víkend (zvýraznění aktuálního dne na Kontaktu)" />
-          <button type="button" className="cms-row-btn" onClick={() => onChange(rows.filter((_, ri) => ri !== i))} title="Smazat řádek">🗑</button>
-        </div>
-      ))}
-      <button type="button" className="cms-btn-secondary"
-        onClick={() => onChange([...rows, { days: '', daysShort: '', time: '', weekend: false }])}>
-        + Přidat řádek
       </button>
     </div>
   );

@@ -3,8 +3,7 @@ import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { ReservationFlow } from '../features/reservation/ReservationFlow';
 import { AdminView } from '../features/reservation/AdminView';
-import { useSettings } from '../features/reservation/useSettings';
-import { seasonLabel } from '../shared/reservation-rules';
+import { OpeningHours, OPENING_HINT } from '../components/OpeningHours';
 import { useZoneAll, useSingletonObject, visibilityClass, type ZoneObject } from '../content/hooks';
 import { useEdit } from '../content/edit-context';
 import { EditableText, RowActions, AddRowSlot } from '../content/editable';
@@ -78,10 +77,8 @@ function ActivityOverview({ mode, meta, saveMeta, onReserve }: SectionProps) {
   const edit = useEdit();
   const allStats = useZoneAll<StatData>(`${mode}.stats`);
   const allRules = useZoneAll<RuleData>(`${mode}.rules`);
-  const { settings } = useSettings(mode);
   const stats = edit.enabled ? allStats : allStats.filter((s) => !s.hidden);
   const rules = edit.enabled ? allRules : allRules.filter((r) => !r.hidden);
-  const season = seasonLabel(settings);
 
   return (
     <div className="skp-scroll">
@@ -134,10 +131,8 @@ function ActivityOverview({ mode, meta, saveMeta, onReserve }: SectionProps) {
           </section>
           <section className="sk-panel sk-hours">
             <h3>Otevírací doba</h3>
-            {season && <div className="row"><span className="d">Sezóna</span><span>{season}</span></div>}
-            <div className="row"><span className="d">Pondělí – Pátek</span><span>{settings.weekday_from}:00 – {settings.weekday_to}:00</span></div>
-            <div className="row"><span className="d">Sobota – Neděle</span><span>{settings.weekend_from}:00 – {settings.weekend_to}:00</span></div>
-            {edit.enabled && <p className="note">Sezónu a otevírací dobu mění správce rezervací: záložka Správa → ozubené kolo.</p>}
+            <OpeningHours mode={mode} />
+            {edit.enabled && <p className="note">{OPENING_HINT}</p>}
             <EditableText as="p" multiline className="note" value={meta.hoursNote} onSave={(t) => saveMeta({ hoursNote: t })} />
           </section>
         </div>

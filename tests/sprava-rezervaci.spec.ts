@@ -613,6 +613,29 @@ test.describe('A36 Sezóna a otevírací doba', () => {
     expect((await api.post('/api/reservations', { data: reservation({ activity: 'gym', hours: [18] }) })).status()).toBe(201);
   });
 
+  test('A36 úvod, Kontakt i Přehled ukazují stejné hodiny, tenis a posilovna mají každý svoje', async ({ page, db, manager }) => {
+    // Ručně psané hodiny ze starší verze zůstaly v databázi; na webu se už neukážou.
+    await db.sql("UPDATE content_objects SET data = json_set(data, '$.hoursTitle', 'Provozní doba areálu', '$.hours', json('[{\"days\":\"Staré\",\"daysShort\":\"St\",\"time\":\"1:00 – 2:00\",\"weekend\":false}]')) WHERE zone = 'global.contact'");
+    const rules = { season_from: '04-15', season_to: '09-30', weekday_from: 10, weekday_to: 18, weekend_from: 11, weekend_to: 17 };
+    expect((await manager.patch('/api/settings?activity=tenis', { data: rules })).status()).toBe(200);
+    const hours = (mode: string) => page.locator(`.sk-opening[data-activity=${mode}] .t`);
+    const tenis = ['15. 4. – 30. 9.', '10:00 – 18:00', '11:00 – 17:00'];
+    const gym = ['6:00 – 22:00', '8:00 – 20:00'];
+    for (const p of ['home', 'kontakt'] as const) {
+      await openPage(page, p);
+      await expect(hours('tenis')).toHaveText(tenis);
+      await expect(hours('gym')).toHaveText(gym);
+      await expect(page.locator('body')).not.toContainText('Provozní doba areálu');
+    }
+    // Mimo sezónu není u tenisu zvýrazněný žádný dnešní řádek.
+    await expect(page.locator('.sk-opening[data-activity=tenis] .today')).toHaveCount(0);
+    await expect(page.locator('.sk-opening[data-activity=gym] .today')).toHaveCount(1);
+    for (const [p, want] of [['tenis', tenis], ['gym', gym]] as const) {
+      await openPage(page, p);
+      await expect(hours(p)).toHaveText(want);
+    }
+  });
+
   test('A36 sezónu lze zapnout, změnit i zrušit', async ({ page, db }) => {
     await openManagement(page);
     await page.getByTitle('Nastavení').click();
