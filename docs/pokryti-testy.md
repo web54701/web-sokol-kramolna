@@ -1,6 +1,6 @@
 # Přehled pokrytí testy
 
-Akce A01–A35 odpovídají [soupisu webu](soupis-webu.md). Celou sadu (382 testů) spustí `npm test`.
+Akce A01–A35 odpovídají [soupisu webu](soupis-webu.md). Celou sadu (383 testů) spustí `npm test`.
 
 **✘** označuje test známé závady: popisuje správné chování, web ho zatím nesplňuje. Sada kvůli němu neselže; ohlásí se, až závada zmizí.
 
@@ -19,7 +19,7 @@ Všech 35 akcí má alespoň jeden test.
 | **A07** Potvrzení rezervace odkazem z e-mailu | `rezervace-server.spec.ts` | odkaz z doručené zprávy rezervaci potvrdí, druhé kliknutí to oznámí<br>neznámý odkaz 404, odkaz bez tokenu 400, nic se nepotvrdí<br>zrušenou rezervaci už potvrdit nejde |
 | **A08** Zrušení rezervace odkazem z e-mailu | `rezervace-server.spec.ts` | odkaz z doručené zprávy rezervaci smaže a termín uvolní<br>zrušit jde i potvrzenou rezervaci<br>neznámý odkaz 404, odkaz bez tokenu 400, nic se nesmaže |
 | **A09** Odkazy v patičce | `web.spec.ts` | patička ukazuje oba odkazy a letošní rok<br>odkaz s cílem doplněným v administraci na něj vede<br>*Cíle odkazů ve výchozím obsahu chybí; co je správně, je otázka 2.* |
-| **A10** Vstup do správy rezervací | `sprava-rezervaci.spec.ts` | pět kliknutí na logo ukáže štítek a záložku Správa<br>čtyři nebo pomalá kliknutí nic neudělají<br>při nedostupném serveru zůstane správa skrytá<br>✘ po obnovení stránky obsah Správy odpovídá záložkám<br>*Že vstup nevyžaduje heslo, se netestuje jako chyba: je to záměr do předání.* |
+| **A10** Vstup do správy rezervací | `sprava-rezervaci.spec.ts` | pět kliknutí na logo ukáže štítek a záložku Správa<br>čtyři nebo pomalá kliknutí nic neudělají<br>při nedostupném serveru zůstane správa skrytá<br>✘ po obnovení stránky obsah Správy odpovídá záložkám<br>✘ bez přihlášení nelze přístup do správy rezervací získat žádnou cestou (`opravneni.spec.ts`)<br>*Vstup bez hesla je záměr pro předvedení Sokolu, před ostrým provozem ho nahradí krok 05.* |
 | **A11** Prohlížení rezervací | `sprava-rezervaci.spec.ts` | kalendář, seznam a detail ukážou rezervaci s kontakty a stavem<br>lze listovat tímto a osmi dalšími týdny<br>✘ opožděná odpověď předchozího týdne nepřepíše zobrazený týden<br>posilovna: víc rezervací v hodině otevře nejdřív seznam<br>✘ nepovedené načtení se odliší od prázdného týdne<br>+ oprávnění (viz níže) |
 | **A12** Ruční přidání rezervace | `sprava-rezervaci.spec.ts` | přidaná rezervace je rovnou potvrzená a nic se neodešle<br>obsazený termín se odmítne s hláškou<br>server hlídá povinná pole a kapacitu posilovny<br>+ oprávnění (viz níže) |
 | **A13** Potvrzení rezervace správcem | `sprava-rezervaci.spec.ts` | potvrzení změní stav, druhé už nic nezmění<br>✘ chyba serveru se správci ukáže<br>+ oprávnění (viz níže) |
@@ -54,6 +54,7 @@ Soubor `opravneni.spec.ts` projde každou chráněnou adresu, čeká odmítnutí
 - A11–A19 správa rezervací bez cookie vrátí 401
 - A11–A19 správa rezervací s neplatnou cookie vrátí 401
 - A11–A19 správa rezervací s cookie podobného názvu vrátí 401
+- ✘ A10 bez přihlášení nelze přístup do správy rezervací získat žádnou cestou
 - A20–A34 administrace bez cookie vrátí 401
 - A20–A34 administrace s vymyšlenou relací vrátí 401
 - A20–A34 administrace s prošlou relací vrátí 401
@@ -101,6 +102,7 @@ Opravené jsou přeškrtnuté, čísla zůstávají. Ostatní drží test označ
 10. Úprava uloží neplatný e-mail.
 11. V posilovně nejde rozšířit hodiny do hodiny s jinou rezervací, i když je místo.
 12. Přepínač ověřování se přepne, i když server změnu odmítl.
+29. **Před ostrým provozem nutné:** do správy rezervací se dostane kdokoli bez přihlášení (pět kliknutí na logo, nebo cookie `sk_resv_admin=1`). Dočasné řešení pro předvedení, vyřeší krok 05.
 
 ### Administrace webu
 

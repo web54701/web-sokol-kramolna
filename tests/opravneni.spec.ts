@@ -1,4 +1,4 @@
-import { test, expect, ADMIN, reservation, day, iso, CT, type Db } from './support/fixtures.ts';
+import { test, expect, knownDefect, openPage, clickLogo, ADMIN, reservation, day, iso, CT, type Db } from './support/fixtures.ts';
 import type { APIRequestContext } from '@playwright/test';
 
 type Endpoint = [method: string, url: string, data?: unknown];
@@ -65,6 +65,32 @@ test.describe('Oprávnění: nepřihlášený nic nepřečte ani nezmění', () 
       expect(await snapshot(db)).toEqual(before);
     });
   }
+
+  test('A10 bez přihlášení nelze přístup do správy rezervací získat žádnou cestou', async ({ page, api, playwright, baseURL, db }) => {
+    const url = await prepare(db);
+    const open: string[] = [];
+
+    // Cookie, kterou si návštěvník vyžádá od serveru nebo ji jen napíše do požadavku.
+    const issued = (await api.post('/api/reservations/admin-session')).headers()['set-cookie']?.split(';')[0] ?? '';
+    for (const [way, cookie] of [['vydaná serverem', issued], ['vymyšlená', 'sk_resv_admin=1']]) {
+      const visitor = await playwright.request.newContext({ baseURL });
+      for (const [method, path, data] of MANAGER) {
+        const res = await call(visitor, [method, url(path), data], { Cookie: cookie });
+        if (res.status() !== 401) open.push(`cookie ${way}: ${method} ${path}`);
+      }
+      await visitor.dispose();
+    }
+
+    await openPage(page, 'tenis');
+    const asked = page.waitForResponse('**/admin-session', { timeout: 1500 }).catch(() => null);
+    await clickLogo(page, 5);
+    await asked;
+    await page.waitForTimeout(300);
+    if (await page.locator('.sk-subnav').getByText('Správa', { exact: true }).count() > 0) open.push('pět kliknutí na logo');
+
+    knownDefect('Dočasný vstup do správy rezervací nevyžaduje přihlášení; vyřeší krok 05. Do té doby web nesmí do ostrého provozu.');
+    expect(open).toEqual([]);
+  });
 
   for (const who of ['bez cookie', 's vymyšlenou relací', 's prošlou relací', 'jen jako správce rezervací']) {
     test(`A20–A34 administrace ${who} vrátí 401`, async ({ api, db }) => {
