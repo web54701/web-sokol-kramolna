@@ -9,6 +9,7 @@ const PAGES = [
 
 test.describe('A01 Zobrazení webu a přechod mezi stránkami', () => {
   test('A01 bez parametru se otevře úvod', async ({ page }) => {
+    expect('schválně rozbitý test').toBe('zkouška pojistky');
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: 'Sokol Kramolna' })).toBeVisible();
     await expect(page.locator('.sk-action-card')).toHaveCount(2);
