@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startMailServer } from './mail-server.mjs';
-import { STACKS, HOST, webPort, mailPort, CRON_PORT, CRON_MAIL_PORT } from './ports.mjs';
+import { STACKS, HOST, webPort, mailPort, inspectorPort, CRON_PORT, CRON_MAIL_PORT, CRON_INSPECTOR_PORT } from './ports.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const TMP = join(tmpdir(), 'sokol-kramolna-testy');
@@ -123,11 +123,11 @@ const stacks = Array.from({ length: STACKS }, (_, i) => i);
 await Promise.all([...stacks.map(mailPort), CRON_MAIL_PORT].map((p) => startMailServer(HOST, p)));
 
 for (const i of stacks) {
-  startWrangler(`web ${i}`, ['pages', 'dev', '--ip', HOST, '--port', String(webPort(i)),
+  startWrangler(`web ${i}`, ['pages', 'dev', '--ip', HOST, '--port', String(webPort(i)), '--inspector-port', String(inspectorPort(i)),
     '--persist-to', stateDir(i), '--d1', 'DB=test-db', 
     ...Object.entries(varsFor(mailPort(i))).flatMap(([k, v]) => ['--binding', `${k}=${v}`])], APP);
 }
-startWrangler('cron', ['dev', '-c', 'wrangler.jsonc', '--test-scheduled', '--ip', HOST, '--port', String(CRON_PORT),
+startWrangler('cron', ['dev', '-c', 'wrangler.jsonc', '--test-scheduled', '--ip', HOST, '--port', String(CRON_PORT), '--inspector-port', String(CRON_INSPECTOR_PORT),
   '--persist-to', join(TMP, 'state-cron')], join(APP, 'cron-worker'));
 
 // Pojistka: web musí mít přesně testovací klíče, jinak se prostředí nespustí.
