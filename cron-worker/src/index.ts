@@ -3,14 +3,14 @@
 // Měsíční kontrola platnosti Gmail refresh tokenu.
 // Běží samostatně, protože Cloudflare Pages cron triggery nepodporuje.
 
-import { sendAlert, type AlertEnv, type GmailEnv } from '../../src/server/email.ts';
+import { sendAlert, mailUrl, type AlertEnv, type GmailEnv } from '../../src/server/email.ts';
 
 interface CronEnv extends AlertEnv, GmailEnv {}
 
 export default {
   async scheduled(_controller: ScheduledController, env: CronEnv, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil((async () => {
-      const res = await fetch('https://oauth2.googleapis.com/token', {
+      const res = await fetch(mailUrl(env, 'https://oauth2.googleapis.com/token'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({

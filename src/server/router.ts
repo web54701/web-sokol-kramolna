@@ -43,6 +43,8 @@ export interface Env {
   GMAIL_REFRESH_TOKEN: string;
   RESEND_API_KEY: string;
   ALERT_EMAIL: string;
+  /** Jen pro testy — viz mailUrl v email.ts. */
+  MAIL_API_BASE?: string;
 }
 
 /** Minimum z ExecutionContext, které router potřebuje — má ho i PagesFunction context. */

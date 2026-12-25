@@ -34,3 +34,7 @@ verify-*.png
 !.dev.vars.example
 .env*
 !.env.example
+
+# Testy
+test-results/
+playwright-report/

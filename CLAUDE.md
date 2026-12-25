@@ -8,11 +8,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev       # Dev server with HMR — includes the API (Worker runs in miniflare)
 npm run build     # Type-check then build for production (output: dist/)
 npm run lint      # Run ESLint across the codebase
+npm test          # Whole Playwright suite: builds the site, creates a test DB, starts web + fake mail
+npx playwright test tests/rezervace.spec.ts   # One file; add -g "A04" for one action
 npm run preview   # Build, then serve via `wrangler pages dev` (real Pages behaviour)
 npm run deploy:cron  # Deploy the standalone cron Worker
 ```
 
-There is no test runner configured. Deploying the site itself is `git push` — Cloudflare
+Deploying the site itself is `git push` — Cloudflare
 Pages builds from Git (`main` = production, other branches = preview).
 
 Commit messages are written in Czech, as is all user-facing copy.
@@ -68,6 +70,26 @@ TypeScript is split into three configs: `tsconfig.app.json` (frontend), `tsconfi
 (vite config), and `tsconfig.worker.json` (server code — `src/worker.ts`, `src/server`,
 `functions`, `cron-worker/src`). The root `tsconfig.json` references all three, so
 `tsc -b` type-checks everything.
+
+## Tests
+
+**Rule: every new feature or behaviour change must add or update tests in the same change. Report work
+as done only after the whole suite (`npm test`), `npm run lint` and `npm run build` pass.** If something
+could not be run, say so instead of reporting it as done.
+
+- Tests live in [tests/](tests/) and are named after actions `A01`–`A35` from `docs/soupis-webu.md`.
+  [docs/pokryti-testy.md](docs/pokryti-testy.md) maps actions to tests — update it when tests change.
+- Tests assert the *correct* behaviour, not the current one. Never weaken or skip a test to make it pass.
+- A known bug is written as a normal test that calls `knownDefect('popis')` right before the failing
+  assertion (it wraps `test.fail`). Fixing the bug makes the test report "Expected to fail, but passed" —
+  then delete the `knownDefect` line. Known layout bugs are the `DEFECTS` list in `tests/zobrazeni.spec.ts`;
+  delete the row there. New screens go into `SCREENS` in the same file (checked at 390, 768 and 1440 px).
+- `tests/support/server.mjs` builds a copy of the site in the system temp folder with its own D1/R2 and
+  made-up keys, one web + mail server per Playwright worker (`TEST_WORKERS`, default 3). It must stay
+  outside the repo: inside it, wrangler would load the real keys from `.dev.vars`. `MAIL_API_BASE`
+  redirects mail to the fake server and must never be set in production.
+- The browser clock is fixed to Wednesday of next week, 10:30 Europe/Prague (`NOW`). Requests to outside
+  hosts are blocked and fail the test.
 
 ## Styling
 

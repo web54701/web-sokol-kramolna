@@ -3,12 +3,22 @@
 // Odesílání e-mailů: Gmail API pro potvrzovací maily rezervací,
 // Resend pro provozní alerty (výpadky, měsíční kontrola tokenu).
 
-export interface AlertEnv {
+/** Jen pro testy: adresa náhradního poštovního serveru. V provozu se nenastavuje. */
+export interface MailBaseEnv {
+  MAIL_API_BASE?: string;
+}
+
+/** Adresa poštovní služby — skutečná, pokud není nastaven náhradní server. */
+export function mailUrl(env: MailBaseEnv, url: string): string {
+  return env.MAIL_API_BASE ? env.MAIL_API_BASE + new URL(url).pathname : url;
+}
+
+export interface AlertEnv extends MailBaseEnv {
   RESEND_API_KEY: string;
   ALERT_EMAIL: string;
 }
 
-export interface GmailEnv {
+export interface GmailEnv extends MailBaseEnv {
   GMAIL_CLIENT_ID: string;
   GMAIL_CLIENT_SECRET: string;
   GMAIL_REFRESH_TOKEN: string;
@@ -66,7 +76,7 @@ function formatDate(dateStr: string): string {
 }
 
 export async function sendAlert(env: AlertEnv, subject: string, message: string): Promise<void> {
-  const res = await fetch('https://api.resend.com/emails', {
+  const res = await fetch(mailUrl(env, 'https://api.resend.com/emails'), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${env.RESEND_API_KEY}`,
@@ -83,7 +93,7 @@ export async function sendAlert(env: AlertEnv, subject: string, message: string)
 }
 
 async function getGmailAccessToken(env: GmailEnv): Promise<string> {
-  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+  const tokenRes = await fetch(mailUrl(env, 'https://oauth2.googleapis.com/token'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -98,8 +108,8 @@ async function getGmailAccessToken(env: GmailEnv): Promise<string> {
   return access_token;
 }
 
-async function sendGmailRaw(access_token: string, mime: string): Promise<void> {
-  const sendRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+async function sendGmailRaw(env: MailBaseEnv, access_token: string, mime: string): Promise<void> {
+  const sendRes = await fetch(mailUrl(env, 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send'), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${access_token}`,
@@ -191,7 +201,7 @@ export async function sendConfirmationEmail(
     wrapLines(textToBase64(emailBody)),
   ].join('\r\n');
 
-  await sendGmailRaw(access_token, mime);
+  await sendGmailRaw(env, access_token, mime);
 }
 
 export async function sendConfirmedEmail(
@@ -216,5 +226,5 @@ export async function sendConfirmedEmail(
     wrapLines(textToBase64(emailBody)),
   ].join('\r\n');
 
-  await sendGmailRaw(access_token, mime);
+  await sendGmailRaw(env, access_token, mime);
 }

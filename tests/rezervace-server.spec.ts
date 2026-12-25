@@ -1,0 +1,263 @@
+import {
+  test, expect, knownDefect, reservation, openReservation, slot, day, iso, dmy, CT, PA,
+} from './support/fixtures.ts';
+
+const post = '/api/reservations';
+
+test.describe('A03 Veřejný kalendář', () => {
+  test('A03 server vydá jen obsazené časy bez osobních údajů', async ({ api, db }) => {
+    await db.addReservation({ hours: [9, 10] });
+    const res = await api.get(`${post}?activity=tenis&from=${iso(day(0))}&to=${iso(day(6))}`);
+    expect(res.status()).toBe(200);
+    expect(await res.json()).toEqual([{ date: iso(day(CT)), hours: [9, 10], spots: 1 }]);
+  });
+
+  test('A03 server hlídá období, aktivitu a povinné parametry', async ({ api, db }) => {
+    await db.addReservation();
+    const get = async (q: string) => await (await api.get(`${post}?${q}`)).json() as unknown[];
+    expect(await get(`activity=tenis&from=${iso(day(7))}&to=${iso(day(13))}`)).toEqual([]);
+    expect(await get(`activity=gym&from=${iso(day(0))}&to=${iso(day(6))}`)).toEqual([]);
+    for (const url of [`${post}?activity=tenis`, '/api/blocked', '/api/settings']) {
+      expect((await api.get(url)).status(), url).toBe(400);
+    }
+  });
+});
+
+test.describe('A04 Kontroly na serveru', () => {
+  for (const field of ['activity', 'date', 'hours', 'name', 'email', 'payment'] as const) {
+    test(`A04 server odmítne rezervaci bez pole ${field}`, async ({ api, db }) => {
+      const data: Record<string, unknown> = { ...reservation() };
+      delete data[field];
+      expect((await api.post(post, { data })).status()).toBe(400);
+      expect(await db.reservations()).toEqual([]);
+    });
+  }
+
+  test('A04 server odmítne i částečně obsazený termín, sousední přijme', async ({ api, db }) => {
+    expect((await api.post(post, { data: reservation({ hours: [14, 15] }) })).status()).toBe(201);
+    expect((await api.post(post, { data: reservation({ hours: [15, 16] }) })).status()).toBe(409);
+    expect((await api.post(post, { data: reservation({ hours: [16] }) })).status()).toBe(201);
+    expect((await api.post(post, { data: reservation({ hours: [14], activity: 'gym' }) })).status()).toBe(201);
+    expect((await api.post(post, { data: reservation({ hours: [14], date: iso(day(PA)) }) })).status()).toBe(201);
+    expect(await db.reservations()).toHaveLength(4);
+  });
+
+  test('A04 posilovna: server nepustí víc než 15 míst v žádné hodině', async ({ api, db }) => {
+    const gym = (spots: number, hours: number[]) =>
+      api.post(post, { data: reservation({ activity: 'gym', spots, hours, price: 100 * spots * hours.length }) });
+    expect((await gym(10, [14])).status()).toBe(201);
+    expect((await gym(6, [13, 14])).status()).toBe(409);
+    expect((await gym(5, [13, 14])).status()).toBe(201);
+    expect((await gym(1, [14])).status()).toBe(409);
+    expect((await gym(16, [18])).status()).toBe(409);
+    expect(await db.reservations()).toHaveLength(2);
+  });
+
+  // Víc kol, aby výsledek nebyl náhodný; bez odezvy databáze by se požadavky nepotkaly.
+  const ROUNDS = [8, 10, 12, 14];
+
+  test('A04 souběžně odeslaný stejný termín získá jen jeden zákazník', async ({ api, db }) => {
+    await db.setLatency(50);
+    const statuses: number[] = [];
+    for (const hour of ROUNDS) {
+      const all = await Promise.all(Array.from({ length: 8 }, (_, i) =>
+        api.post(post, { data: reservation({ hours: [hour], price: 100, name: `Zákazník ${i}` }) })));
+      statuses.push(...all.map((r) => r.status()));
+    }
+    expect(statuses.filter((s) => s !== 201 && s !== 409)).toEqual([]);
+    const rows = await db.reservations();
+    knownDefect('Kontrola a uložení jsou dva kroky: souběžné požadavky obsadí tentýž termín vícekrát.');
+    expect(ROUNDS.map((h) => rows.filter((r) => r.hours.includes(h)).length)).toEqual(ROUNDS.map(() => 1));
+  });
+
+  test('A04 posilovna: souběžné rezervace nepřekročí 15 míst', async ({ api, db }) => {
+    await db.setLatency(50);
+    for (const hour of ROUNDS) {
+      await Promise.all(Array.from({ length: 8 }, () =>
+        api.post(post, { data: reservation({ activity: 'gym', hours: [hour], spots: 5, price: 500 }) })));
+    }
+    const rows = await db.reservations();
+    const spots = ROUNDS.map((h) => rows.filter((r) => r.hours.includes(h)).reduce((n, r) => n + r.spots, 0));
+    expect(Math.min(...spots)).toBeGreaterThanOrEqual(15);
+    knownDefect('Kontrola a uložení jsou dva kroky: souběžné požadavky překročí kapacitu posilovny.');
+    expect(spots).toEqual(ROUNDS.map(() => 15));
+  });
+
+  const yesterday = new Date(Date.now() - 86400000);
+  const ACCEPTED_BY_MISTAKE = [
+    { name: 'neplatný e-mail', data: reservation({ email: 'neni-email' }) },
+    { name: 'datum v minulosti', data: reservation({ date: iso(yesterday) }) },
+    { name: 'hodinu mimo kalendář (3:00)', data: reservation({ hours: [3] }) },
+    { name: 'neznámou aktivitu', data: reservation({ activity: 'bazen' }) },
+    { name: 'záporný počet míst', data: reservation({ activity: 'gym', spots: -5 }) },
+  ];
+  for (const { name, data } of ACCEPTED_BY_MISTAKE) {
+    test(`A04 server odmítne ${name}`, async ({ api, db }) => {
+      const res = await api.post(post, { data });
+      expect(res.status()).toBeLessThan(500);
+      const rows = await db.reservations();
+      knownDefect(`Server přijme ${name}; kontroluje to jen formulář.`);
+      expect(rows).toEqual([]);
+    });
+  }
+
+  test('A04 server odmítne rezervaci na blokovaný termín', async ({ api, db }) => {
+    await db.addBlock({ hours: [14] });
+    expect((await api.post(post, { data: reservation({ hours: [14] }) })).status()).toBeLessThan(500);
+    const rows = await db.reservations();
+    knownDefect('Server blokace nekontroluje, hlídá je jen kalendář v prohlížeči.');
+    expect(rows).toEqual([]);
+  });
+
+  test('A04 server neuloží cenu podvrženou prohlížečem', async ({ api, db }) => {
+    expect((await api.post(post, { data: reservation({ price: 0 }) })).status()).toBeLessThan(500);
+    const wrong = (await db.reservations()).filter((r) => r.price !== 200);
+    knownDefect('Cenu posílá prohlížeč a server ji nepřepočítá, projde i 0 Kč.');
+    expect(wrong).toEqual([]);
+  });
+
+  test('A04 nečitelná data vrátí 400', async ({ api }) => {
+    const res = await api.post(post, { headers: { 'Content-Type': 'application/json' }, data: Buffer.from('{nesmysl') });
+    knownDefect('Nečitelná data skončí chybou 500.');
+    expect(res.status()).toBe(400);
+  });
+});
+
+test.describe('A04 E-maily', () => {
+  test('A04 zapnuté ověřování: e-mail má souhrn a oba odkazy', async ({ api, db, mail, baseURL }) => {
+    const res = await api.post(post, { data: reservation({ hours: [14, 15, 18], price: 300 }) });
+    expect(await res.json()).toEqual({ ok: true, emailSent: true, emailVerification: true });
+    const [{ cancel_token }] = await db.reservations();
+    const mails = await mail.customer();
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ to: 'jana@test.invalid', subject: 'Potvrzení rezervace – TJ Sokol Kramolna' });
+    for (const text of ['Dobrý den, Jana Testová,', 'Tenis · Kurt 1 · antuka', dmy(day(CT)), '14:00–16:00, 18:00–19:00',
+      '300 Kč', 'Osobně při vrácení klíčů',
+      `${baseURL}/api/reservations/confirm?token=${cancel_token}`,
+      `${baseURL}/api/reservations/cancel?token=${cancel_token}`]) {
+      expect(mails[0].text).toContain(text);
+    }
+    expect(mails[0].text).not.toMatch(/\{\w+\}/);
+    expect(await mail.alerts()).toEqual([]);
+  });
+
+  test('A04 vypnuté ověřování: e-mail má souhrn a jen odkaz na zrušení', async ({ api, db, mail, baseURL }) => {
+    await db.setVerification('gym', false);
+    const res = await api.post(post, { data: reservation({ activity: 'gym', hours: [9], price: 100, payment: 'prevod' }) });
+    expect(await res.json()).toEqual({ ok: true, emailSent: true, emailVerification: false });
+    const [{ cancel_token }] = await db.reservations();
+    const mails = await mail.customer();
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ to: 'jana@test.invalid', subject: 'Rezervace potvrzena – TJ Sokol Kramolna' });
+    for (const text of ['Jana Testová', 'Posilovna · vstup', dmy(day(CT)), '9:00–10:00', '100 Kč', 'Převodem na účet Sokola',
+      `${baseURL}/api/reservations/cancel?token=${cancel_token}`]) {
+      expect(mails[0].text).toContain(text);
+    }
+    expect(mails[0].text).not.toContain('/confirm?');
+    expect(mails[0].text).not.toMatch(/\{\w+\}/);
+  });
+
+  for (const service of ['oauth', 'gmail'] as const) {
+    test(`A04 zapnuté ověřování: selhání služby ${service} upozorní správce`, async ({ api, db, mail }) => {
+      await mail.reset([service]);
+      const res = await api.post(post, { data: reservation() });
+      expect(await res.json()).toEqual({ ok: true, emailSent: false, emailVerification: true });
+      await expect.poll(async () => (await mail.alerts()).length).toBe(1);
+      const [alert] = await mail.alerts();
+      expect(alert).toMatchObject({ to: 'upozorneni@test.invalid', subject: 'Sokol Kramolna: selhalo odesílání e-mailu' });
+      expect(alert.text).toContain('Jana Testová (jana@test.invalid)');
+      expect(alert.text).toContain('invalid_grant');
+      await expect.poll(async () => (await db.reservations())[0].confirmed_at).not.toBeNull();
+    });
+  }
+
+  test('A04 upozornění správci je bez překlepu', async ({ api, mail }) => {
+    await mail.reset(['gmail']);
+    await api.post(post, { data: reservation() });
+    await expect.poll(async () => (await mail.alerts()).length).toBe(1);
+    const [alert] = await mail.alerts();
+    knownDefect('V upozornění je „Reservace“ místo „Rezervace“.');
+    expect(alert.text).not.toContain('Reservace');
+  });
+
+  test('A04 vypnuté ověřování: při selhání pošty upozornění neodejde', async ({ api, db, mail }) => {
+    await db.setVerification('tenis', false);
+    await mail.reset(['gmail']);
+    const res = await api.post(post, { data: reservation() });
+    expect(await res.json()).toEqual({ ok: true, emailSent: false, emailVerification: false });
+    await expect.poll(async () => (await db.reservations())[0].confirmed_at).not.toBeNull();
+    expect(await mail.alerts()).toEqual([]);
+  });
+
+  test('A04 odmítnutá rezervace žádný e-mail neodešle', async ({ api, db, mail }) => {
+    await db.addReservation();
+    expect((await api.post(post, { data: reservation() })).status()).toBe(409);
+    expect(await mail.requests()).toEqual([]);
+  });
+});
+
+test.describe('A07 Potvrzení odkazem z e-mailu', () => {
+  test('A07 odkaz z doručené zprávy rezervaci potvrdí, druhé kliknutí to oznámí', async ({ page, api, db, mail }) => {
+    await api.post(post, { data: reservation() });
+    const link = (await mail.customer())[0].text.match(/http\S+\/confirm\?token=\S+/)![0];
+    expect((await page.goto(link))!.status()).toBe(200);
+    await expect(page.getByText('Rezervace byla úspěšně potvrzena. Děkujeme!')).toBeVisible();
+    const [{ confirmed_at }] = await db.reservations();
+    expect(confirmed_at).not.toBeNull();
+
+    expect((await page.goto(link))!.status()).toBe(200);
+    await expect(page.getByText('Rezervace již byla potvrzena dříve. Děkujeme!')).toBeVisible();
+    expect((await db.reservations())[0].confirmed_at).toBe(confirmed_at);
+  });
+
+  test('A07 neznámý odkaz 404, odkaz bez tokenu 400, nic se nepotvrdí', async ({ page, db }) => {
+    await db.addReservation();
+    expect((await page.goto('/api/reservations/confirm?token=neznamy'))!.status()).toBe(404);
+    await expect(page.getByText('Rezervace nebyla nalezena nebo již neexistuje.')).toBeVisible();
+    expect((await page.goto('/api/reservations/confirm'))!.status()).toBe(400);
+    await expect(page.getByText('Neplatný odkaz.')).toBeVisible();
+    expect((await db.reservations())[0].confirmed_at).toBeNull();
+  });
+
+  test('A07 zrušenou rezervaci už potvrdit nejde', async ({ api, db }) => {
+    const { cancel_token } = await db.addReservation();
+    await api.get(`/api/reservations/cancel?token=${cancel_token}`);
+    expect((await api.get(`/api/reservations/confirm?token=${cancel_token}`)).status()).toBe(404);
+  });
+});
+
+test.describe('A08 Zrušení odkazem z e-mailu', () => {
+  test('A08 odkaz z doručené zprávy rezervaci smaže a termín uvolní', async ({ page, api, db, mail }) => {
+    await db.addReservation({ hours: [18], name: 'Jiný zákazník' });
+    await api.post(post, { data: reservation() });
+    const link = (await mail.customer())[0].text.match(/http\S+\/cancel\?token=\S+/)![0];
+    await mail.reset();
+
+    expect((await page.goto(link))!.status()).toBe(200);
+    await expect(page.getByText('Rezervace byla úspěšně zrušena.')).toBeVisible();
+    expect((await db.reservations()).map((r) => r.name)).toEqual(['Jiný zákazník']);
+    expect(await mail.requests()).toEqual([]);
+
+    expect((await page.goto(link))!.status()).toBe(404);
+    await expect(page.getByText('Rezervace nebyla nalezena nebo již byla zrušena.')).toBeVisible();
+
+    await openReservation(page);
+    await expect(slot(page, CT, 14)).toHaveClass(/free/);
+    expect((await api.post(post, { data: reservation() })).status()).toBe(201);
+  });
+
+  test('A08 zrušit jde i potvrzenou rezervaci', async ({ api, db }) => {
+    const { cancel_token } = await db.addReservation({ confirmed_at: new Date().toISOString() });
+    expect((await api.get(`/api/reservations/cancel?token=${cancel_token}`)).status()).toBe(200);
+    expect(await db.reservations()).toEqual([]);
+  });
+
+  test('A08 neznámý odkaz 404, odkaz bez tokenu 400, nic se nesmaže', async ({ page, db }) => {
+    await db.addReservation({ cancel_token: null });
+    expect((await page.goto('/api/reservations/cancel?token=neznamy'))!.status()).toBe(404);
+    expect((await page.goto('/api/reservations/cancel'))!.status()).toBe(400);
+    await expect(page.getByText('Neplatný odkaz.')).toBeVisible();
+    expect((await page.goto('/api/reservations/cancel?token=null'))!.status()).toBe(404);
+    expect(await db.reservations()).toHaveLength(1);
+  });
+});
