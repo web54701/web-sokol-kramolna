@@ -29,6 +29,7 @@ import {
   sendConfirmationEmail,
   sendConfirmedEmail,
 } from './email.ts';
+import { insertIfFree, updateHoursIfFree } from './occupancy.ts';
 import {
   handleReservationAdminSession,
   isReservationAdmin,
@@ -94,8 +95,6 @@ interface AdminReservationBody {
   payment: string;
   price: number;
 }
-
-const ACTIVITY_CAPACITY: Record<string, number> = { gym: 15 };
 
 interface BlockedSlotRow {
   id: number;
@@ -231,50 +230,16 @@ async function handlePostReservation(
     return json({ error: 'Missing required fields' }, 400);
   }
 
-  const { results: existing } = await env.DB.prepare(
-    'SELECT hours, spots FROM reservations WHERE activity = ? AND date = ?'
-  ).bind(activity, date).all<{ hours: string; spots: number }>();
-
-  const capacity = ACTIVITY_CAPACITY[activity];
-  if (capacity !== undefined) {
-    const spotsPerHour = new Map<number, number>();
-    for (const r of existing) {
-      for (const h of JSON.parse(r.hours) as number[]) {
-        spotsPerHour.set(h, (spotsPerHour.get(h) ?? 0) + (r.spots ?? 1));
-      }
-    }
-    const requestedSpots = body.spots ?? 1;
-    if (hours.some(h => (spotsPerHour.get(h) ?? 0) + requestedSpots > capacity)) {
-      return json({ error: 'Vybraný termín byl mezitím obsazen.' }, 409);
-    }
-  } else {
-    const takenHours = new Set<number>();
-    for (const r of existing) {
-      for (const h of JSON.parse(r.hours) as number[]) takenHours.add(h);
-    }
-    if (hours.some(h => takenHours.has(h))) {
-      return json({ error: 'Vybraný termín byl mezitím obsazen.' }, 409);
-    }
-  }
-
   const token = crypto.randomUUID();
-
-  await env.DB.prepare(
-    'INSERT INTO reservations (activity, date, hours, spots, name, email, phone, note, payment, price, created_at, cancel_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).bind(
-    activity,
-    date,
-    JSON.stringify(hours),
-    body.spots ?? 1,
-    name,
-    email,
-    body.phone ?? '',
-    body.note ?? '',
-    payment,
-    price,
-    new Date().toISOString(),
-    token,
-  ).run();
+  const id = await insertIfFree(env.DB, {
+    activity, date, hours, name, email, payment, price,
+    spots: body.spots ?? 1,
+    phone: body.phone ?? '',
+    note: body.note ?? '',
+    cancel_token: token,
+    confirmed_at: null,
+  });
+  if (id === null) return json({ error: 'Vybraný termín byl mezitím obsazen.' }, 409);
 
   const settingsRow = await env.DB.prepare(
     'SELECT email_verification FROM settings WHERE activity = ?'
@@ -346,22 +311,9 @@ async function handlePatchReservation(request: Request, env: Env): Promise<Respo
   if (hours !== undefined) {
     if (!Array.isArray(hours) || hours.length === 0) return json({ error: 'Invalid hours' }, 400);
 
-    const { results: existing } = await env.DB.prepare(
-      'SELECT hours FROM reservations WHERE activity = ? AND date = ? AND id != ?'
-    ).bind(row.activity, row.date, id).all<{ hours: string }>();
-
-    const takenHours = new Set<number>();
-    for (const r of existing) {
-      for (const h of JSON.parse(r.hours) as number[]) takenHours.add(h);
-    }
-
-    if (hours.some(h => takenHours.has(h))) {
+    if (!await updateHoursIfFree(env.DB, id, row.activity, hours)) {
       return json({ error: 'Vybraný termín koliduje s jinou rezervací.' }, 409);
     }
-
-    await env.DB.prepare(
-      'UPDATE reservations SET hours = ? WHERE id = ?'
-    ).bind(JSON.stringify(hours), id).run();
   }
 
   if (name !== undefined) {
@@ -389,42 +341,19 @@ async function handleAdminReservation(request: Request, env: Env): Promise<Respo
     return json({ error: 'Chybí povinné pole.' }, 400);
   }
 
-  const { results: existing } = await env.DB.prepare(
-    'SELECT hours, spots FROM reservations WHERE activity = ? AND date = ?'
-  ).bind(activity, date).all<{ hours: string; spots: number }>();
+  const id = await insertIfFree(env.DB, {
+    activity, date, hours, name, payment,
+    price: price ?? 0,
+    spots: body.spots ?? 1,
+    email: body.email ?? '',
+    phone: body.phone ?? '',
+    note: body.note ?? '',
+    cancel_token: null,
+    confirmed_at: new Date().toISOString(),
+  });
+  if (id === null) return json({ error: 'Vybraný termín je obsazen.' }, 409);
 
-  const capacity = ACTIVITY_CAPACITY[activity];
-  if (capacity !== undefined) {
-    const spotsPerHour = new Map<number, number>();
-    for (const r of existing) {
-      for (const h of JSON.parse(r.hours) as number[]) {
-        spotsPerHour.set(h, (spotsPerHour.get(h) ?? 0) + (r.spots ?? 1));
-      }
-    }
-    const requestedSpots = body.spots ?? 1;
-    if (hours.some(h => (spotsPerHour.get(h) ?? 0) + requestedSpots > capacity)) {
-      return json({ error: 'Vybraný termín je obsazen.' }, 409);
-    }
-  } else {
-    const takenHours = new Set<number>();
-    for (const r of existing) {
-      for (const h of JSON.parse(r.hours) as number[]) takenHours.add(h);
-    }
-    if (hours.some(h => takenHours.has(h))) {
-      return json({ error: 'Vybraný termín je obsazen.' }, 409);
-    }
-  }
-
-  const now = new Date().toISOString();
-  const result = await env.DB.prepare(
-    'INSERT INTO reservations (activity, date, hours, spots, name, email, phone, note, payment, price, created_at, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).bind(
-    activity, date, JSON.stringify(hours), body.spots ?? 1, name,
-    body.email ?? '', body.phone ?? '', body.note ?? '',
-    payment, price ?? 0, now, now,
-  ).run();
-
-  return json({ ok: true, id: result.meta.last_row_id }, 201);
+  return json({ ok: true, id }, 201);
 }
 
 async function handleGetBlocked(request: Request, env: Env): Promise<Response> {

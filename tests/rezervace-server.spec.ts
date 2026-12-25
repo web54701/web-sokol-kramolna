@@ -1,5 +1,5 @@
 import {
-  test, expect, knownDefect, reservation, openReservation, slot, day, iso, dmy, CT, PA,
+  test, expect, knownDefect, reservation, openReservation, slot, day, iso, dmy, CT, PA, type Db,
 } from './support/fixtures.ts';
 
 const post = '/api/reservations';
@@ -66,7 +66,6 @@ test.describe('A04 Kontroly na serveru', () => {
     }
     expect(statuses.filter((s) => s !== 201 && s !== 409)).toEqual([]);
     const rows = await db.reservations();
-    knownDefect('Kontrola a uložení jsou dva kroky: souběžné požadavky obsadí tentýž termín vícekrát.');
     expect(ROUNDS.map((h) => rows.filter((r) => r.hours.includes(h)).length)).toEqual(ROUNDS.map(() => 1));
   });
 
@@ -79,8 +78,65 @@ test.describe('A04 Kontroly na serveru', () => {
     const rows = await db.reservations();
     const spots = ROUNDS.map((h) => rows.filter((r) => r.hours.includes(h)).reduce((n, r) => n + r.spots, 0));
     expect(Math.min(...spots)).toBeGreaterThanOrEqual(15);
-    knownDefect('Kontrola a uložení jsou dva kroky: souběžné požadavky překročí kapacitu posilovny.');
     expect(spots).toEqual(ROUNDS.map(() => 15));
+  });
+
+  /** V kolika kolech (dnech) je termín obsazený víc, než dovoluje kapacita. */
+  const overbooked = async (db: Db, capacity: number) => {
+    const perHour = new Map<string, number>();
+    for (const r of await db.reservations()) {
+      for (const h of r.hours) perHour.set(`${r.date} ${h}:00`, (perHour.get(`${r.date} ${h}:00`) ?? 0) + r.spots);
+    }
+    return [...perHour].filter(([, spots]) => spots > capacity);
+  };
+  const DAYS = [CT, PA, 7, 8];
+
+  test('A14 souběžná úprava hodin dvou rezervací neobsadí stejnou hodinu dvakrát', async ({ manager, db }) => {
+    const pairs = [];
+    for (const d of DAYS) {
+      pairs.push([await db.addReservation({ date: iso(day(d)), hours: [14] }), await db.addReservation({ date: iso(day(d)), hours: [16] })]);
+    }
+    await db.setLatency(50);
+    for (const [a, b] of pairs) {
+      const both = await Promise.all([
+        manager.patch(`/api/reservations/${a.id}`, { data: { hours: [14, 15] } }),
+        manager.patch(`/api/reservations/${b.id}`, { data: { hours: [15, 16] } }),
+      ]);
+      expect(both.map((r) => r.status()).sort()).toEqual([200, 409]);
+    }
+    expect(await overbooked(db, 1)).toEqual([]);
+  });
+
+  test('A14 posilovna: souběžná úprava hodin nepřekročí 15 míst', async ({ manager, db }) => {
+    const pairs = [];
+    for (const d of DAYS) {
+      const gym = { activity: 'gym', date: iso(day(d)), spots: 8 };
+      pairs.push([await db.addReservation({ ...gym, hours: [14] }), await db.addReservation({ ...gym, hours: [16] })]);
+    }
+    await db.setLatency(50);
+    for (const [a, b] of pairs) {
+      const both = await Promise.all([
+        manager.patch(`/api/reservations/${a.id}`, { data: { hours: [14, 15] } }),
+        manager.patch(`/api/reservations/${b.id}`, { data: { hours: [15, 16] } }),
+      ]);
+      expect(both.map((r) => r.status()).sort()).toEqual([200, 409]);
+    }
+    expect(await overbooked(db, 15)).toEqual([]);
+  });
+
+  test('A12 souběžná rezervace zákazníka, ruční přidání a úprava hodin se nepřekryjí', async ({ api, manager, db }) => {
+    const existing = [];
+    for (const d of DAYS) existing.push(await db.addReservation({ date: iso(day(d)), hours: [14], name: 'Původní' }));
+    await db.setLatency(50);
+    for (const r of existing) {
+      const data = reservation({ date: r.date, hours: [15], price: 100 });
+      const all = await Promise.all([
+        api.post(post, { data }), manager.post(`${post}/admin`, { data }), manager.patch(`${post}/${r.id}`, { data: { hours: [14, 15] } }),
+      ]);
+      expect(all.filter((x) => x.ok())).toHaveLength(1);
+      expect(all.filter((x) => x.status() === 409)).toHaveLength(2);
+    }
+    expect(await overbooked(db, 1)).toEqual([]);
   });
 
   const yesterday = new Date(Date.now() - 86400000);

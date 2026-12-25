@@ -321,7 +321,6 @@ test.describe('A14 Úprava rezervace', () => {
     const { id } = await db.addReservation({ activity: 'gym', hours: [14], spots: 2 });
     await db.addReservation({ activity: 'gym', hours: [15], spots: 3, name: 'Jiný' });
     const res = await manager.patch(`/api/reservations/${id}`, { data: { hours: [14, 15] } });
-    knownDefect('Úprava hodin nepočítá s kapacitou 15 míst a odmítne každou hodinu s jinou rezervací.');
     expect(res.status()).toBe(200);
   });
 

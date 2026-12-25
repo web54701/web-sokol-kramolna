@@ -1,6 +1,6 @@
 # Přehled pokrytí testy
 
-Akce A01–A35 odpovídají [soupisu webu](soupis-webu.md). Celou sadu (383 testů) spustí `npm test`.
+Akce A01–A35 odpovídají [soupisu webu](soupis-webu.md). Celou sadu (386 testů) spustí `npm test`.
 
 **✘** označuje test známé závady: popisuje správné chování, web ho zatím nesplňuje. Sada kvůli němu neselže; ohlásí se, až závada zmizí.
 
@@ -21,9 +21,9 @@ Všech 35 akcí má alespoň jeden test.
 | **A09** Odkazy v patičce | `web.spec.ts` | patička ukazuje oba odkazy a letošní rok<br>odkaz s cílem doplněným v administraci na něj vede<br>*Cíle odkazů ve výchozím obsahu chybí; co je správně, je otázka 2.* |
 | **A10** Vstup do správy rezervací | `sprava-rezervaci.spec.ts` | pět kliknutí na logo ukáže štítek a záložku Správa<br>čtyři nebo pomalá kliknutí nic neudělají<br>při nedostupném serveru zůstane správa skrytá<br>✘ po obnovení stránky obsah Správy odpovídá záložkám<br>✘ bez přihlášení nelze přístup do správy rezervací získat žádnou cestou (`opravneni.spec.ts`)<br>*Vstup bez hesla je záměr pro předvedení Sokolu, před ostrým provozem ho nahradí krok 05.* |
 | **A11** Prohlížení rezervací | `sprava-rezervaci.spec.ts` | kalendář, seznam a detail ukážou rezervaci s kontakty a stavem<br>lze listovat tímto a osmi dalšími týdny<br>✘ opožděná odpověď předchozího týdne nepřepíše zobrazený týden<br>posilovna: víc rezervací v hodině otevře nejdřív seznam<br>✘ nepovedené načtení se odliší od prázdného týdne<br>+ oprávnění (viz níže) |
-| **A12** Ruční přidání rezervace | `sprava-rezervaci.spec.ts` | přidaná rezervace je rovnou potvrzená a nic se neodešle<br>obsazený termín se odmítne s hláškou<br>server hlídá povinná pole a kapacitu posilovny<br>+ oprávnění (viz níže) |
+| **A12** Ruční přidání rezervace | `sprava-rezervaci.spec.ts`, `rezervace-server.spec.ts` | přidaná rezervace je rovnou potvrzená a nic se neodešle<br>obsazený termín se odmítne s hláškou<br>server hlídá povinná pole a kapacitu posilovny<br>souběžná rezervace zákazníka, ruční přidání a úprava hodin se nepřekryjí<br>+ oprávnění (viz níže) |
 | **A13** Potvrzení rezervace správcem | `sprava-rezervaci.spec.ts` | potvrzení změní stav, druhé už nic nezmění<br>✘ chyba serveru se správci ukáže<br>+ oprávnění (viz níže) |
-| **A14** Úprava rezervace | `sprava-rezervaci.spec.ts` | jméno, e-mail a telefon se změní v detailu, seznamu i databázi<br>zrušená úprava nic nezmění<br>hodiny lze prodloužit i zkrátit<br>kolize hodin se odmítne s hláškou<br>server odmítne prázdné jméno, prázdné hodiny, prázdnou změnu i neznámou rezervaci<br>✘ neplatný e-mail se neuloží<br>✘ posilovna: hodiny jdou rozšířit, dokud je volná kapacita<br>posilovna: rozšíření nad kapacitu se odmítne<br>+ oprávnění (viz níže) |
+| **A14** Úprava rezervace | `sprava-rezervaci.spec.ts`, `rezervace-server.spec.ts` | jméno, e-mail a telefon se změní v detailu, seznamu i databázi<br>zrušená úprava nic nezmění<br>hodiny lze prodloužit i zkrátit<br>kolize hodin se odmítne s hláškou<br>server odmítne prázdné jméno, prázdné hodiny, prázdnou změnu i neznámou rezervaci<br>✘ neplatný e-mail se neuloží<br>✘ posilovna: hodiny jdou rozšířit, dokud je volná kapacita<br>posilovna: rozšíření nad kapacitu se odmítne<br>souběžná úprava hodin dvou rezervací neobsadí stejnou hodinu dvakrát<br>posilovna: souběžná úprava hodin nepřekročí 15 míst<br>+ oprávnění (viz níže) |
 | **A15** Smazání rezervace správcem | `sprava-rezervaci.spec.ts` | rezervace zmizí a termín se uvolní<br>neznámé nebo neplatné číslo nesmaže nic jiného<br>+ oprávnění (viz níže)<br>*Úspěšná odpověď u neexistujícího čísla je otázka 17.* |
 | **A16** Přidání blokace | `sprava-rezervaci.spec.ts` | blokace každý týden celý den: seznam i šedý termín pro veřejnost<br>blokace na datum a hodiny s veřejnou poznámkou<br>výběr v kalendáři předvyplní datum a hodiny<br>neveřejnou poznámku vidí jen správce<br>server odmítne blokaci bez typu, dne nebo data<br>blokace nesmaže dřívější rezervaci a platí jen pro svou aktivitu<br>+ oprávnění (viz níže) |
 | **A17** Úprava blokace | `sprava-rezervaci.spec.ts` | seznam i databáze ukážou nové údaje<br>úprava neexistující blokace nezmění ostatní, bez typu a s neplatným číslem 400<br>+ oprávnění (viz níže)<br>*Úspěšná odpověď u neexistujícího čísla je otázka 17.* |
@@ -87,7 +87,7 @@ Opravené jsou přeškrtnuté, čísla zůstávají. Ostatní drží test označ
 
 ### Rezervace a data
 
-1. Dva současné požadavky obsadí tentýž termín vícekrát; stejně lze překročit 15 míst v posilovně. **Nové** (soupis to jen předpokládal.)
+1. ~~Dva současné požadavky obsadí tentýž termín vícekrát; stejně lze překročit 15 míst v posilovně. **Nové** (soupis to jen předpokládal.)~~ Opraveno.
 2. Server přijme, co formulář odmítne: neplatný e-mail, datum v minulosti, hodinu 3:00, neznámou aktivitu, záporný počet míst.
 3. Server přijme rezervaci na blokovaný termín.
 4. Cenu určuje prohlížeč, projde i 0 Kč.
@@ -100,7 +100,7 @@ Opravené jsou přeškrtnuté, čísla zůstávají. Ostatní drží test označ
 8. Nepovedené načtení vypadá jako prázdný týden.
 9. Nepovedené potvrzení správce nijak neupozorní.
 10. Úprava uloží neplatný e-mail.
-11. V posilovně nejde rozšířit hodiny do hodiny s jinou rezervací, i když je místo.
+11. ~~V posilovně nejde rozšířit hodiny do hodiny s jinou rezervací, i když je místo.~~ Opraveno.
 12. Přepínač ověřování se přepne, i když server změnu odmítl.
 29. **Před ostrým provozem nutné:** do správy rezervací se dostane kdokoli bez přihlášení (pět kliknutí na logo, nebo cookie `sk_resv_admin=1`). Dočasné řešení pro předvedení, vyřeší krok 05.
 
