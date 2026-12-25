@@ -1,4 +1,5 @@
 // Sezóna, otevírací doba a pravidla, kterými se řídí kalendář i server.
+import { readFileSync } from 'node:fs';
 import { test, expect, reservation, day, iso, CT, SO } from './support/fixtures.ts';
 import {
   DEFAULT_OPENING, inSeason, isDate, isEmail, isOpen, isOpeningRules, isPast, pragueNow, type OpeningRules,
@@ -54,6 +55,39 @@ test.describe('Pravidla provozu', () => {
       { activity: 'tenis', email_verification: 1, ...DEFAULT_OPENING.tenis },
     ]);
   });
+});
+
+test('Provoz: migrace textů doplní starý obsah, úpravy správce nepřepíše a jde spustit znovu', async ({ db }) => {
+  const migrate = async () => {
+    const file = readFileSync(new URL('../migrations/0011_reservation_texts.sql', import.meta.url), 'utf8');
+    for (const statement of file.split(/;\r?\n/).filter((s) => s.trim())) await db.sql(statement);
+  };
+  const snapshot = async () => ({
+    mails: (await db.zone('email.templates')).map((o) => o.data), texts: (await db.zone('resv.texts')).map((o) => o.data),
+    gym: (await db.zone('gym.meta'))[0].data.hoursNote,
+  });
+  const current = await snapshot();
+  const oldNote = 'Rezervovat online lze v provozních hodinách správce (8:00–20:00).';
+
+  // Obsah, jaký je na webu dnes: bez nových textů a se starým zněním.
+  await db.sql("DELETE FROM content_objects WHERE json_extract(data, '$.key') IN ('cancelled', 'hold_notice', 'email_confirm_ask', 'email_confirm_expired', 'email_cancel_ask')");
+  await db.sql("UPDATE content_objects SET data = replace(data, ' (do 60 minut, potom se termín uvolní)', '') WHERE zone = 'email.templates'");
+  await db.sql("UPDATE content_objects SET data = json_set(data, '$.hoursNote', ?) WHERE zone = 'gym.meta'", oldNote);
+  expect(await snapshot()).not.toEqual(current);
+  await migrate();
+  const migrated = await snapshot();
+  expect(migrated.mails).toEqual(current.mails);
+  expect(migrated.gym).toBe(current.gym);
+  const byKey = (list: Record<string, unknown>[]) => [...list].sort((a, b) => String(a.key).localeCompare(String(b.key)));
+  expect(byKey(migrated.texts)).toEqual(byKey(current.texts));
+  await migrate();
+  expect(await snapshot()).toEqual(migrated);
+
+  await db.sql("UPDATE content_objects SET data = json_set(data, '$.hoursNote', 'Vlastní text') WHERE zone = 'gym.meta'");
+  await db.sql("UPDATE content_objects SET data = json_set(data, '$.text', 'Vlastní dotaz') WHERE json_extract(data, '$.key') = 'email_cancel_ask'");
+  const edited = await snapshot();
+  await migrate();
+  expect(await snapshot()).toEqual(edited);
 });
 
 test.describe('A04 Provoz na serveru', () => {

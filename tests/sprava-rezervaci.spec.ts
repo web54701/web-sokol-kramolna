@@ -1,5 +1,5 @@
 import {
-  test, expect, knownDefect, NOW, openPage, openManagement, openReservation, clickLogo, holdWeek, slot, adminSlot, reservation,
+  test, expect, knownDefect, NOW, openPage, openManagement, openReservation, clickLogo, holdWeek, slot, adminSlot, reservation, minutesAgo,
   day, iso, dm, dmy, dow, CT, PA, SO,
 } from './support/fixtures.ts';
 import type { Page } from '@playwright/test';
@@ -230,8 +230,22 @@ test.describe('A13 Potvrzení rezervace správcem', () => {
     await popup(page).getByRole('button', { name: 'Potvrdit' }).click();
     await answered;
     await expect(popup(page)).toContainText('Čeká na potvrzení e-mailem');
-    knownDefect('Nepovedené potvrzení nedá správci nijak vědět.');
     await expect.poll(() => errorShown(page, dialogs), { timeout: 1500 }).toBe(true);
+  });
+});
+
+test.describe('A13 Propadlá rezervace', () => {
+  test('A13 po lhůtě ve správě není; potvrdit ji jde, jen když je termín pořád volný', async ({ page, db, manager }) => {
+    const expired = await db.addReservation({ created_at: minutesAgo(61) });
+    await openManagement(page);
+    await expect(page.getByText('Žádné rezervace v tomto týdnu.')).toBeVisible();
+    const taken = await db.addReservation({ hours: [15], name: 'Nový zájemce' });
+    const refused = await manager.post(`/api/reservations/${expired.id}`);
+    expect(refused.status()).toBe(409);
+    expect(await refused.json()).toEqual({ error: 'Lhůta na potvrzení vypršela a termín mezitím obsadil někdo jiný.' });
+    await manager.delete(`/api/reservations/${taken.id}`);
+    expect((await manager.post(`/api/reservations/${expired.id}`)).status()).toBe(200);
+    expect((await db.reservations())[0].confirmed_at).not.toBeNull();
   });
 });
 
@@ -348,17 +362,76 @@ test.describe('A14 Úprava rezervace', () => {
 });
 
 test.describe('A15 Smazání rezervace správcem', () => {
-  test('A15 rezervace zmizí a termín se uvolní', async ({ page, db, mail }) => {
+  const remove = async (page: Page, name = 'Jana Testová') => {
+    await rows(page).getByText(name).click();
+    await popup(page).getByRole('button', { name: 'Smazat' }).click();
+  };
+
+  test('A15 po potvrzení dotazu rezervace zmizí, termín se uvolní a zákazník dostane e-mail o zrušení', async ({ page, db, mail }) => {
     await db.addReservation({ hours: [14] });
     await db.addReservation({ hours: [18], name: 'Zůstane' });
+    const dialogs = alerts(page);
     await openManagement(page);
-    await rows(page).getByText('Jana Testová').click();
-    await popup(page).getByRole('button', { name: 'Smazat' }).click();
+    await remove(page);
     await expect(popup(page)).toHaveCount(0);
+    expect(dialogs).toHaveLength(1);
+    for (const text of ['Opravdu smazat rezervaci?', 'Jana Testová', dmy(day(CT)), '14:00 – 15:00', 'e-mail o zrušení na jana@test.invalid']) {
+      expect(dialogs[0]).toContain(text);
+    }
     await expect(rows(page)).toHaveCount(1);
     await expect(adminSlot(page, CT, 14)).not.toHaveClass(/booked/);
     expect((await db.reservations()).map((r) => r.name)).toEqual(['Zůstane']);
+    const mails = await mail.customer();
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ to: 'jana@test.invalid', subject: 'Rezervace zrušena – TJ Sokol Kramolna' });
+    for (const text of ['Dobrý den, Jana Testová,', 'Tenis · Kurt 1 · antuka', dmy(day(CT)), '14:00–15:00']) expect(mails[0].text).toContain(text);
+    expect(mails[0].text).not.toMatch(/\{\w+\}|http/);
+  });
+
+  test('A15 zamítnutý dotaz nic nesmaže ani neodešle', async ({ page, db, mail }) => {
+    await db.addReservation();
+    await openManagement(page);
+    page.once('dialog', (d) => void d.dismiss());
+    await remove(page);
+    await expect(popup(page)).toBeVisible();
+    expect(await db.reservations()).toHaveLength(1);
     expect(await mail.requests()).toEqual([]);
+  });
+
+  test('A15 bez e-mailu a u proběhlého termínu se nic neposílá a dotaz to řekne', async ({ page, db, manager, mail }) => {
+    await db.addReservation({ email: '' });
+    const { id } = await db.addReservation({ date: '2020-01-02', confirmed_at: confirmed });
+    const dialogs = alerts(page);
+    await openManagement(page);
+    await remove(page);
+    await expect(rows(page)).toHaveCount(0);
+    expect(dialogs).toEqual([expect.stringContaining('Zákazník nemá e-mail')]);
+    expect(await (await manager.delete(`/api/reservations/${id}`)).json()).toEqual({ ok: true, emailSent: null });
+    expect(await db.reservations()).toEqual([]);
+    expect(await mail.requests()).toEqual([]);
+  });
+
+  test('A15 když e-mail o zrušení neodejde, správce se to dozví na místě i upozorněním', async ({ page, db, mail }) => {
+    await mail.reset(['gmail']);
+    await db.addReservation();
+    const dialogs = alerts(page);
+    await openManagement(page);
+    await remove(page);
+    await expect.poll(() => dialogs.length).toBe(2);
+    expect(dialogs[1]).toContain('e-mail zákazníkovi se nepodařilo odeslat');
+    expect(await db.reservations()).toEqual([]);
+    await expect.poll(async () => (await mail.alerts()).length).toBe(1);
+    expect((await mail.alerts())[0].text).toContain('Správce rezervaci zrušil');
+  });
+
+  test('A15 chyba serveru se ukáže a rezervace zůstane', async ({ page, db }) => {
+    const { id } = await db.addReservation();
+    const dialogs = alerts(page);
+    await openManagement(page);
+    await page.route(`**/api/reservations/${id}`, (r) => r.fulfill({ status: 500, json: {} }));
+    await remove(page);
+    await expect.poll(() => dialogs[1]).toBe('Rezervaci se nepodařilo smazat.');
+    await expect(rows(page)).toHaveCount(1);
   });
 
   test('A15 neznámé nebo neplatné číslo nesmaže nic jiného', async ({ manager, db }) => {
@@ -385,8 +458,8 @@ test.describe('A16 Přidání blokace', () => {
     expect(await db.sql('SELECT type, dow, date, hours FROM blocked_slots')).toEqual([{ type: 'recurring', dow: 6, date: null, hours: null }]);
 
     await openReservation(page);
-    await expect(slot(page, SO, 8)).toHaveClass(/blocked/);
-    await expect(slot(page, SO, 20)).toHaveClass(/blocked/);
+    await expect(slot(page, SO, 9)).toHaveClass(/blocked/);
+    await expect(slot(page, SO, 19)).toHaveClass(/blocked/);
     await expect(slot(page, PA, 8)).toHaveClass(/free/);
     await page.locator('.skp-weeknav button').last().click();
     await expect(slot(page, SO, 12)).toHaveClass(/blocked/);
@@ -504,6 +577,76 @@ test.describe('A18 Smazání blokace', () => {
     await db.addBlock();
     expect((await manager.delete('/api/blocked/abc')).status()).toBe(400);
     expect(await db.sql('SELECT id FROM blocked_slots')).toHaveLength(1);
+  });
+});
+
+test.describe('A36 Sezóna a otevírací doba', () => {
+  const save = (page: Page) => popup(page).getByRole('button', { name: 'Uložit otevírací dobu' });
+
+  test('A36 změna se projeví v kalendáři správce i zákazníka, na Přehledu a na serveru', async ({ page, api }) => {
+    await openManagement(page);
+    await page.getByTitle('Nastavení').click();
+    await popup(page).getByLabel('Po – Pá: od').selectOption('10:00');
+    await popup(page).getByLabel('Po – Pá: do').selectOption('18:00');
+    await popup(page).getByLabel('So – Ne: do').selectOption('19:00');
+    await save(page).click();
+    await expect(popup(page).getByRole('status')).toHaveText('Uloženo.');
+    await popup(page).getByLabel('Zavřít').click();
+    await expect(adminSlot(page, CT, 9)).toHaveClass(/closed/);
+    await expect(adminSlot(page, CT, 10)).not.toHaveClass(/closed/);
+    await expect(adminSlot(page, CT, 19)).toHaveCount(0);
+
+    await openReservation(page);
+    await expect(slot(page, CT, 9)).toHaveClass(/closed/);
+    await expect(slot(page, CT, 17)).toHaveClass(/free/);
+    await expect(slot(page, CT, 18)).toHaveClass(/closed/);
+    await expect(slot(page, SO, 18)).toHaveClass(/free/);
+    await page.locator('.sk-subnav').getByText('Přehled').click();
+    await expect(page.locator('.sk-hours')).toContainText('10:00 – 18:00');
+    await expect(page.locator('.sk-hours')).toContainText('9:00 – 19:00');
+    expect((await api.post('/api/reservations', { data: reservation({ hours: [18] }) })).status()).toBe(400);
+    expect((await api.post('/api/reservations', { data: reservation({ hours: [17] }) })).status()).toBe(201);
+    expect((await api.post('/api/reservations', { data: reservation({ activity: 'gym', hours: [18] }) })).status()).toBe(201);
+  });
+
+  test('A36 sezónu lze zapnout, změnit i zrušit', async ({ page, db }) => {
+    await openManagement(page);
+    await page.getByTitle('Nastavení').click();
+    await popup(page).getByLabel('Otevřeno celoročně').uncheck();
+    await popup(page).getByLabel('Sezóna od: den').selectOption('30.');
+    await popup(page).getByLabel('Sezóna od: měsíc').selectOption('únor');
+    await save(page).click();
+    await expect(popup(page).getByRole('status')).toHaveText('Uloženo.');
+    const season = () => db.sql("SELECT season_from, season_to FROM settings WHERE activity = 'tenis'");
+    expect(await season()).toEqual([{ season_from: '02-29', season_to: '10-31' }]);
+    await popup(page).getByLabel('Otevřeno celoročně').check();
+    await save(page).click();
+    await expect(popup(page).getByRole('status')).toHaveText('Uloženo.');
+    expect(await season()).toEqual([{ season_from: null, season_to: null }]);
+  });
+
+  test('A36 neplatné hodnoty server odmítne, chyba se ukáže a nic se nezmění', async ({ page, db, manager }) => {
+    const before = await db.sql('SELECT * FROM settings ORDER BY activity');
+    const valid = { season_from: null, season_to: null, weekday_from: 8, weekday_to: 21, weekend_from: 9, weekend_to: 20 };
+    for (const bad of [{ weekday_to: 8 }, { weekend_to: 25 }, { season_from: '04-01' }, { season_from: '13-01', season_to: '10-31' }, { weekday_from: '8' }]) {
+      expect((await manager.patch('/api/settings?activity=tenis', { data: { ...valid, ...bad } })).status(), JSON.stringify(bad)).toBe(400);
+    }
+    expect((await manager.patch('/api/settings?activity=golf', { data: valid })).status()).toBe(400);
+    await openManagement(page);
+    await page.getByTitle('Nastavení').click();
+    await page.route('**/api/settings?*', (r) => r.fulfill({ status: 500, json: {} }));
+    await save(page).click();
+    await expect(popup(page).getByRole('status')).toHaveText('Změnu se nepodařilo uložit.');
+    expect(await db.sql('SELECT * FROM settings ORDER BY activity')).toEqual(before);
+  });
+
+  test('A36 rezervace přijatá před zkrácením otevírací doby zůstane ve správě vidět', async ({ page, db }) => {
+    await db.addReservation({ hours: [6], name: 'Ranní', confirmed_at: confirmed });
+    await openManagement(page);
+    await expect(adminSlot(page, CT, 6)).toContainText('Ranní');
+    await expect(adminSlot(page, PA, 6)).toHaveClass(/closed/);
+    await adminSlot(page, PA, 6).click();
+    await expect(page.locator('.admin-sel')).toHaveCount(0);
   });
 });
 

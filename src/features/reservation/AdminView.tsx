@@ -1,11 +1,10 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { Icon } from '../../components/Icon';
 import { MODES, type ReservationModeKey } from './reservation.config';
-import { DOW, epochDay, fmtDM, fmtDMY, toISODate, HOURS, weekStart } from './date-utils';
-import { priceOf } from '../../shared/reservation-rules';
-
-const HOUR_MIN = HOURS[0];
-const HOUR_MAX = HOURS[HOURS.length - 1];
+import { DOW, epochDay, fmtDM, fmtDMY, toISODate, weekStart } from './date-utils';
+import { calendarHours, isEmail, isOpen, isPast, priceOf } from '../../shared/reservation-rules';
+import { OpeningForm } from './OpeningForm';
+import { useSettings } from './useSettings';
 
 const DOW_LONG = ['Neděle', 'Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota'];
 const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Po–Ne
@@ -123,7 +122,8 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
   const [slotPopup, setSlotPopup] = useState<{ date: Date; hour: number; list: Reservation[] } | null>(null);
 
   // --- Nastavení ---
-  const [emailVerification, setEmailVerification] = useState(true);
+  const { settings, ready, update } = useSettings(mode);
+  const emailVerification = settings.email_verification;
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsModal, setSettingsModal] = useState(false);
   const [blockForm, setBlockForm] = useState<BlockForm>({
@@ -165,17 +165,6 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
       .catch(() => setBlockedSlots([]));
   }, [mode]);
 
-  // Načíst nastavení
-  useEffect(() => {
-    fetch(`/api/settings?activity=${mode}`)
-      .then(r => r.json())
-      .then((data: unknown) => {
-        const d = data as { email_verification: boolean };
-        setEmailVerification(d.email_verification);
-      })
-      .catch(() => setEmailVerification(true));
-  }, [mode]);
-
   async function toggleEmailVerification() {
     const newValue = !emailVerification;
     setSettingsSaving(true);
@@ -185,7 +174,7 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email_verification: newValue }),
       });
-      setEmailVerification(newValue);
+      update({ email_verification: newValue });
     } finally {
       setSettingsSaving(false);
     }
@@ -200,6 +189,17 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
     setEditEmail(null);
     setEditPhone(null);
   }
+
+  // Řádky kalendáře: otevírací doba, rozšířená o hodiny dříve přijatých rezervací
+  const hours = useMemo(() => {
+    const all = [...calendarHours(settings), ...reservations.flatMap(r => r.hours)];
+    const from = Math.min(...all);
+    return Array.from({ length: Math.max(...all) - from + 1 }, (_, i) => from + i);
+  }, [settings, reservations]);
+  const hourMin = hours[0];
+  const hourMax = hours[hours.length - 1];
+  // Blokaci lze zadat i mimo otevírací dobu, nejméně 8–20
+  const blockHours = Array.from({ length: Math.max(hourMax, 19) - Math.min(hourMin, 8) + 1 }, (_, i) => Math.min(hourMin, 8) + i);
 
   // Mapa rezervací: "YYYY-MM-DD-h" → Reservation[]
   const resMap = useMemo(() => {
@@ -223,7 +223,7 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
         const dateStr = toISODate(d);
         if (b.type === 'recurring' && b.dow !== d.getDay()) continue;
         if (b.type === 'specific' && b.date !== dateStr) continue;
-        const hs = b.hours ?? HOURS;
+        const hs = b.hours ?? hours;
         for (const h of hs) {
           const key = `${dateStr}-${h}`;
           if (!m.has(key)) m.set(key, b);
@@ -231,7 +231,7 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
       }
     }
     return m;
-  }, [blockedSlots, week]);
+  }, [blockedSlots, week, hours]);
 
   // --- Výběr buněk (pro přidání rezervace) ---
 
@@ -260,10 +260,16 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
     setActionLoading('confirm');
     try {
       const res = await fetch(`/api/reservations/${id}`, { method: 'POST' });
-      if (!res.ok) return;
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({})) as { error?: string };
+        alert(data.error ?? 'Rezervaci se nepodařilo potvrdit.');
+        return;
+      }
       const confirmedAt = new Date().toISOString();
       setReservations(rs => rs.map(r => r.id === id ? { ...r, confirmed_at: confirmedAt } : r));
       setPopup(p => p?.id === id ? { ...p, confirmed_at: confirmedAt } : p);
+    } catch {
+      alert('Rezervaci se nepodařilo potvrdit.');
     } finally {
       setActionLoading(null);
     }
@@ -333,13 +339,27 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
     }
   }
 
-  async function deleteReservation(id: number) {
+  async function deleteReservation(r: Reservation) {
+    const date = new Date(r.date + 'T12:00:00');
+    const past = r.hours.every(h => isPast(r.date, h, new Date()));
+    // Stejná podmínka jako na serveru: proběhlý termín ani chybějící adresa zprávu neposílají.
+    const note = past ? 'Termín už proběhl, e-mail zákazníkovi nepošleme.'
+      : isEmail(r.email) ? `Zákazníkovi pošleme e-mail o zrušení na ${r.email}.`
+        : 'Zákazník nemá e-mail, dejte mu vědět sami.';
+    if (!window.confirm(`Opravdu smazat rezervaci?\n${r.name}, ${DOW[date.getDay()]} ${fmtDMY(date)}, ${timeRange(r.hours)}\n\n${note}`)) return;
+
     setActionLoading('delete');
     try {
-      const res = await fetch(`/api/reservations/${id}`, { method: 'DELETE' });
-      if (!res.ok) return;
-      setReservations(rs => rs.filter(r => r.id !== id));
+      const res = await fetch(`/api/reservations/${r.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const { emailSent } = await res.json() as { emailSent: boolean | null };
+      setReservations(rs => rs.filter(x => x.id !== r.id));
       setPopup(null);
+      if (emailSent === false) {
+        alert('Rezervace je smazaná, ale e-mail zákazníkovi se nepodařilo odeslat. Dejte mu prosím vědět sami.');
+      }
+    } catch {
+      alert('Rezervaci se nepodařilo smazat.');
     } finally {
       setActionLoading(null);
     }
@@ -461,7 +481,7 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
   function openAddBlockModal() {
     if (sel.dayNo !== null && sel.slots.length > 0) {
       const selDay = week.find(d => epochDay(d) === sel.dayNo);
-      const allDay = sel.slots.length === HOURS.length;
+      const allDay = !!selDay && hours.filter(h => isOpen(toISODate(selDay), h, settings)).every(h => sel.slots.includes(h));
       setBlockForm({
         type: 'specific',
         dow: 1,
@@ -568,6 +588,7 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
             <span className="sk-admin-legend-item confirmed">Potvrzeno</span>
             <span className="sk-admin-legend-item unconfirmed">Čeká na potvrzení</span>
             <span className="sk-admin-legend-item blocked">Blokováno</span>
+            <span className="sk-admin-legend-item closed">Zavřeno</span>
             <span className="sk-admin-legend-item selected">Váš výběr</span>
           </div>
           <div className="sk-admin-actions">
@@ -585,9 +606,9 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
 
         {/* ---- Kalendář ---- */}
         <div className="sk-admin-cal-wrap" ref={calScrollRef}>
-          <div className="sk-admin-cal-grid" style={{
+          <div className="sk-admin-cal-grid" aria-busy={!ready} style={{
             gridTemplateColumns: `${TIME_COL_W}px repeat(7, minmax(${MIN_COL_W}px, 1fr))`,
-            gridTemplateRows: `30px repeat(${HOURS.length}, 52px)`,
+            gridTemplateRows: `30px repeat(${hours.length}, 52px)`,
           }}>
             <div className="sk-admin-cal-corner" />
             {week.map((d) => {
@@ -599,10 +620,10 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
               );
             })}
 
-            {HOURS.map((h) => (
+            {hours.map((h) => (
               <React.Fragment key={h}>
                 <div className="sk-admin-cal-time">{h}:00 – {h + 1}:00</div>
-                {week.map((d) => {
+                {week.map((d, i) => {
                   const key = `${toISODate(d)}-${h}`;
                   const resList = resMap.get(key) ?? [];
                   const res = resList[0];
@@ -611,23 +632,26 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
                   const allConfirmed = isBooked && resList.every(r => r.confirmed_at);
                   const blockObj = !isBooked ? blockedMap.get(key) : undefined;
                   const isBlocked = !!blockObj;
-                  const past = toISODate(d) < nowISO;
+                  const past = toISODate(d) < nowISO || (toISODate(d) === nowISO && h < NOW.getHours());
+                  const closed = !isBooked && !isBlocked && !isOpen(toISODate(d), h, settings);
                   const isSel = sel.dayNo === epochDay(d) && sel.slots.includes(h);
                   const cls = [
                     'sk-admin-cal-cell',
                     isBooked ? 'booked' : '',
                     isBooked && !allConfirmed ? 'unconfirmed' : '',
                     isBlocked ? 'blocked' : '',
+                    closed ? 'closed' : '',
                     past ? 'past' : '',
                     isSel ? 'admin-sel' : '',
                   ].filter(Boolean).join(' ');
                   const handleClick = blockObj
                     ? () => openEditBlock(blockObj)
-                    : past
+                    : past || closed
                       ? undefined
                       : () => clickCell(d, h);
                   return (
-                    <div key={key} className={cls} onClick={handleClick}>
+                    <div key={key} className={cls} data-day={i} data-hour={h} onClick={handleClick}
+                      title={closed ? 'Zavřeno' : undefined}>
                       {isBooked && (
                         <>
                           <span className="sk-admin-cal-name">{res.name}</span>
@@ -760,14 +784,14 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
         function shiftStart(delta: number) {
           const s = [...hours].sort((a, b) => a - b);
           const newMin = s[0] + delta;
-          if (newMin < HOUR_MIN || newMin >= s[s.length - 1]) return;
+          if (newMin < hourMin || newMin >= s[s.length - 1]) return;
           setEditHours(delta < 0 ? [newMin, ...s] : s.slice(1));
         }
 
         function shiftEnd(delta: number) {
           const s = [...hours].sort((a, b) => a - b);
           const newMax = s[s.length - 1] + delta;
-          if (newMax > HOUR_MAX || newMax <= s[0]) return;
+          if (newMax > hourMax || newMax <= s[0]) return;
           setEditHours(delta > 0 ? [...s, newMax] : s.slice(0, -1));
         }
 
@@ -815,14 +839,14 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
                 {/* Editor hodin */}
                 <div className="sk-admin-hours-editor">
                   <button className="sk-admin-hours-btn" onClick={() => shiftStart(-1)}
-                    disabled={hMin <= HOUR_MIN || actionLoading !== null} title="Dřívější začátek">−</button>
+                    disabled={hMin <= hourMin || actionLoading !== null} title="Dřívější začátek">−</button>
                   <button className="sk-admin-hours-btn" onClick={() => shiftStart(1)}
                     disabled={hMin >= hMax || actionLoading !== null} title="Pozdější začátek">+</button>
                   <span className="sk-admin-hours-range">{hMin}:00 – {hMax + 1}:00</span>
                   <button className="sk-admin-hours-btn" onClick={() => shiftEnd(-1)}
                     disabled={hMax <= hMin || actionLoading !== null} title="Dřívější konec">−</button>
                   <button className="sk-admin-hours-btn" onClick={() => shiftEnd(1)}
-                    disabled={hMax >= HOUR_MAX || actionLoading !== null} title="Pozdější konec">+</button>
+                    disabled={hMax >= hourMax || actionLoading !== null} title="Pozdější konec">+</button>
                 </div>
                 <button className="sk-admin-hours-save"
                   onClick={() => void patchReservationHours(popup.id, editHours!)}
@@ -908,7 +932,7 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
                   </button>
                 )}
                 <button className="sk-admin-popup-btn delete"
-                  onClick={() => void deleteReservation(popup.id)}
+                  onClick={() => void deleteReservation(popup)}
                   disabled={actionLoading !== null}>
                   {actionLoading === 'delete' ? 'Mažu…' : 'Smazat'}
                 </button>
@@ -984,16 +1008,16 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
                       const v = +e.target.value;
                       setAddForm(f => f ? { ...f, startHour: v, endHour: Math.max(f.endHour, v + 1) } : f);
                     }}>
-                    {HOURS.map(h => <option key={h} value={h}>{h}:00</option>)}
+                    {hours.map(h => <option key={h} value={h}>{h}:00</option>)}
                   </select>
                   <span style={{ color: 'var(--sk-mute)', flexShrink: 0 }}>–</span>
                   <select className="sk-admin-add-input"
                     value={addForm.endHour}
                     onChange={e => setAddForm(f => f ? { ...f, endHour: +e.target.value } : f)}>
-                    {HOURS.filter(h => h > addForm.startHour).map(h => (
+                    {hours.filter(h => h > addForm.startHour).map(h => (
                       <option key={h} value={h}>{h}:00</option>
                     ))}
-                    <option value={HOUR_MAX + 1}>{HOUR_MAX + 1}:00</option>
+                    <option value={hourMax + 1}>{hourMax + 1}:00</option>
                   </select>
                 </div>
               </div>
@@ -1111,16 +1135,16 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
                           const v = +e.target.value;
                           setBlockForm(f => ({ ...f, startHour: v, endHour: Math.max(f.endHour, v + 1) }));
                         }}>
-                        {HOURS.map(h => <option key={h} value={h}>{h}:00</option>)}
+                        {blockHours.map(h => <option key={h} value={h}>{h}:00</option>)}
                       </select>
                       <span style={{ color: 'var(--sk-mute)', flexShrink: 0 }}>–</span>
                       <select className="sk-admin-add-input"
                         value={blockForm.endHour}
                         onChange={e => setBlockForm(f => ({ ...f, endHour: +e.target.value }))}>
-                        {HOURS.filter(h => h > blockForm.startHour).map(h => (
+                        {blockHours.filter(h => h > blockForm.startHour).map(h => (
                           <option key={h} value={h}>{h}:00</option>
                         ))}
-                        <option value={HOUR_MAX + 1}>{HOUR_MAX + 1}:00</option>
+                        <option value={blockHours[blockHours.length - 1] + 1}>{blockHours[blockHours.length - 1] + 1}:00</option>
                       </select>
                     </div>
                   )}
@@ -1190,6 +1214,7 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
                   <span className="sk-admin-toggle-knob" />
                 </button>
               </div>
+              <OpeningForm key={mode} activity={mode} value={settings} onSaved={update} />
             </div>
           </div>
         </div>

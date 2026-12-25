@@ -44,22 +44,28 @@ export function T({ k, fallback, as = 'span', className }: TProps) {
 
 export type EmailScreenKey =
   | 'email_link_invalid'
+  | 'email_confirm_ask'
   | 'email_confirm_ok'
   | 'email_confirm_already'
+  | 'email_confirm_expired'
   | 'email_confirm_notfound'
+  | 'email_cancel_ask'
   | 'email_cancel_ok'
   | 'email_cancel_notfound';
 
 const EMAIL_SCREENS: { key: EmailScreenKey; label: string; fallback: string }[] = [
+  { key: 'email_confirm_ask', label: 'Potvrzení — dotaz', fallback: 'Zkontrolujte údaje a rezervaci potvrďte tlačítkem.' },
   { key: 'email_confirm_ok', label: 'Potvrzení — úspěch', fallback: 'Rezervace byla úspěšně potvrzena. Děkujeme!' },
   { key: 'email_confirm_already', label: 'Potvrzení — již potvrzeno', fallback: 'Rezervace již byla potvrzena dříve. Děkujeme!' },
+  { key: 'email_confirm_expired', label: 'Potvrzení — po lhůtě', fallback: 'Lhůta 60 minut na potvrzení vypršela a termín se uvolnil. Založte prosím rezervaci znovu.' },
   { key: 'email_confirm_notfound', label: 'Potvrzení — nenalezena', fallback: 'Rezervace nebyla nalezena nebo již neexistuje.' },
+  { key: 'email_cancel_ask', label: 'Zrušení — dotaz', fallback: 'Opravdu chcete tuto rezervaci zrušit? Zrušení nejde vrátit.' },
   { key: 'email_cancel_ok', label: 'Zrušení — úspěch', fallback: 'Rezervace byla úspěšně zrušena.' },
   { key: 'email_cancel_notfound', label: 'Zrušení — nenalezena', fallback: 'Rezervace nebyla nalezena nebo již byla zrušena.' },
   { key: 'email_link_invalid', label: 'Neplatný odkaz', fallback: 'Neplatný odkaz.' },
 ];
 
-/** Náhled stránky, kterou worker vrací po kliknutí na odkaz v e-mailu (layout kopíruje worker.ts html()). */
+/** Náhled stránky, kterou worker vrací po kliknutí na odkaz v e-mailu (jen její text; celou stránku skládá src/server/email-links.ts). */
 export function EmailReturnScreen({ screen }: { screen: EmailScreenKey }) {
   const def = EMAIL_SCREENS.find((s) => s.key === screen)!;
   return (

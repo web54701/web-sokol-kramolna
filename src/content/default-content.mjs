@@ -93,8 +93,6 @@ export const DEFAULT_CONTENT = [
   { zone: 'tenis.rules', type: 'rule', data: { text: 'Klíče vyzvedněte u p. Mikšíčka (Kramolna 279) nejdříve 15 minut před začátkem; po hře je vraťte na stejné místo a uhraďte pronájem osobně.' } },
   { zone: 'tenis.rules', type: 'rule', data: { text: 'Po hře prosíme o úklid kurtu — lajnovačka, vlečka na antuky a hadice jsou připraveny u kurtu.' } },
   { zone: 'tenis.rules', type: 'rule', data: { text: 'Hraje se za přirozeného denního světla — kurt osvětlení nemá.' } },
-  { zone: 'tenis.hours', type: 'hours_row', data: { days: 'Pondělí – Pátek', time: '8:00 – 21:00' } },
-  { zone: 'tenis.hours', type: 'hours_row', data: { days: 'Sobota – Neděle', time: '9:00 – 20:00' } },
   { zone: 'tenis.price', type: 'price_row', data: { lbl: 'Nečlenové', sub: 'Hodinový pronájem kurtu', val: '100 Kč' } },
   { zone: 'tenis.price', type: 'price_row', data: { lbl: 'Členové Sokola', sub: 'Měsíční paušál, neomezené hraní', val: '100 Kč / měsíc' } },
 
@@ -107,7 +105,7 @@ export const DEFAULT_CONTENT = [
       heroTitle: 'Cvičte, kdy se vám to hodí',
       heroText: 'Činky, multifunkční klec, kardio zóna i kladkový stroj na ploše 80 m². Rezervací vstupu máte jistotu místa — kapacita je 15 osob v jednom bloku.',
       ctaLabel: 'Rezervovat vstup',
-      hoursNote: 'Rezervovat online lze v provozních hodinách správce (8:00–20:00).',
+      hoursNote: 'Online lze rezervovat v celé otevírací době.',
       priceNoteTitle: 'Dobré vědět',
       priceNote: 'Permanentky a členství vyřídíte u správce nebo online při rezervaci. Úvodní 30minutové seznámení s instruktorem je pro nové návštěvníky zdarma.',
     },
@@ -119,8 +117,6 @@ export const DEFAULT_CONTENT = [
   { zone: 'gym.rules', type: 'rule', data: { text: 'Členové s čipem mají přístup i mimo přítomnost správce.' } },
   { zone: 'gym.rules', type: 'rule', data: { text: 'První návštěvu doporučujeme s instruktorem — seznámení zdarma.' } },
   { zone: 'gym.rules', type: 'rule', data: { text: 'Storno zdarma nejpozději 24 hodin před začátkem.' } },
-  { zone: 'gym.hours', type: 'hours_row', data: { days: 'Pondělí – Pátek', time: '6:00 – 22:00' } },
-  { zone: 'gym.hours', type: 'hours_row', data: { days: 'Sobota – Neděle', time: '8:00 – 20:00' } },
   { zone: 'gym.price', type: 'price_row', data: { lbl: 'Jednorázový vstup', sub: 'Hodinový blok', val: '100 Kč' } },
   { zone: 'gym.price', type: 'price_row', data: { lbl: 'Permanentka 10 vstupů', sub: 'Platnost 6 měsíců', val: '800 Kč' } },
   { zone: 'gym.price', type: 'price_row', data: { lbl: 'Měsíční permanentka', sub: 'Neomezený vstup', val: '700 Kč' } },
@@ -138,7 +134,7 @@ export const DEFAULT_CONTENT = [
     zone: 'email.templates', type: 'email_template', data: {
       key: 'confirmation',
       subject: 'Potvrzení rezervace – TJ Sokol Kramolna',
-      body: 'Dobrý den, {name},\n\nVaše rezervace byla přijata. Níže najdete shrnutí a odkazy pro potvrzení nebo zrušení.\n\nAktivita: {activity}\nDatum:    {date}\nHodiny:   {hours}\nCena:     {price} Kč\nPlatba:   {payment}\n\n─────────────────────────────────────────\nPOTVRDIT REZERVACI:\n{confirmUrl}\n\nZRUŠIT REZERVACI:\n{cancelUrl}\n─────────────────────────────────────────\n\nS pozdravem,\nTJ Sokol Kramolna',
+      body: 'Dobrý den, {name},\n\nVaše rezervace byla přijata. Níže najdete shrnutí a odkazy pro potvrzení nebo zrušení.\n\nAktivita: {activity}\nDatum:    {date}\nHodiny:   {hours}\nCena:     {price} Kč\nPlatba:   {payment}\n\n─────────────────────────────────────────\nPOTVRDIT REZERVACI (do 60 minut, potom se termín uvolní):\n{confirmUrl}\n\nZRUŠIT REZERVACI:\n{cancelUrl}\n─────────────────────────────────────────\n\nS pozdravem,\nTJ Sokol Kramolna',
     },
   },
   {
@@ -146,6 +142,13 @@ export const DEFAULT_CONTENT = [
       key: 'confirmed',
       subject: 'Rezervace potvrzena – TJ Sokol Kramolna',
       body: 'Dobrý den, {name},\n\nVaše rezervace byla potvrzena. Níže najdete souhrn.\n\nAktivita: {activity}\nDatum:    {date}\nHodiny:   {hours}\nCena:     {price} Kč\nPlatba:   {payment}\n\n─────────────────────────────────────────\nZRUŠIT REZERVACI:\n{cancelUrl}\n─────────────────────────────────────────\n\nS pozdravem,\nTJ Sokol Kramolna',
+    },
+  },
+  {
+    zone: 'email.templates', type: 'email_template', data: {
+      key: 'cancelled',
+      subject: 'Rezervace zrušena – TJ Sokol Kramolna',
+      body: 'Dobrý den, {name},\n\nVaši rezervaci jsme museli zrušit.\n\nAktivita: {activity}\nDatum:    {date}\nHodiny:   {hours}\n\nPokud chcete vědět víc nebo si domluvit jiný termín, ozvěte se nám. Kontakty najdete na webu.\n\nS pozdravem,\nTJ Sokol Kramolna',
     },
   },
 
@@ -211,6 +214,7 @@ export const DEFAULT_CONTENT = [
   { zone: 'resv.texts', type: 'ui_text', data: { key: 'success_note_sent', text: 'Shrnutí rezervace jsme odeslali na výše uvedenou adresu. Rezervaci můžete kdykoli zdarma zrušit odkazem v e-mailu. Pokud zpráva nedorazí, podívejte se i do složky Spam.' } },
   { zone: 'resv.texts', type: 'ui_text', data: { key: 'success_title_plain', text: 'Rezervace je potvrzena' } },
   { zone: 'resv.texts', type: 'ui_text', data: { key: 'success_note_plain', text: 'Chcete-li rezervaci zrušit, kontaktujte správce.' } },
+  { zone: 'resv.texts', type: 'ui_text', data: { key: 'hold_notice', text: 'Rezervaci potvrďte odkazem v e-mailu do 60 minut, potom se termín uvolní.' } },
   // Návratové stránky po kliknutí na odkaz v e-mailu (renderuje je worker, prostý text)
   { zone: 'resv.texts', type: 'ui_text', data: { key: 'email_link_invalid', text: 'Neplatný odkaz.' } },
   { zone: 'resv.texts', type: 'ui_text', data: { key: 'email_confirm_ok', text: 'Rezervace byla úspěšně potvrzena. Děkujeme!' } },
@@ -218,4 +222,7 @@ export const DEFAULT_CONTENT = [
   { zone: 'resv.texts', type: 'ui_text', data: { key: 'email_confirm_notfound', text: 'Rezervace nebyla nalezena nebo již neexistuje.' } },
   { zone: 'resv.texts', type: 'ui_text', data: { key: 'email_cancel_ok', text: 'Rezervace byla úspěšně zrušena.' } },
   { zone: 'resv.texts', type: 'ui_text', data: { key: 'email_cancel_notfound', text: 'Rezervace nebyla nalezena nebo již byla zrušena.' } },
+  { zone: 'resv.texts', type: 'ui_text', data: { key: 'email_confirm_ask', text: 'Zkontrolujte údaje a rezervaci potvrďte tlačítkem.' } },
+  { zone: 'resv.texts', type: 'ui_text', data: { key: 'email_confirm_expired', text: 'Lhůta 60 minut na potvrzení vypršela a termín se uvolnil. Založte prosím rezervaci znovu.' } },
+  { zone: 'resv.texts', type: 'ui_text', data: { key: 'email_cancel_ask', text: 'Opravdu chcete tuto rezervaci zrušit? Zrušení nejde vrátit.' } },
 ];

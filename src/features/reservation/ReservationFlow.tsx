@@ -1,13 +1,14 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Icon } from '../../components/Icon';
 import { MODES, type ReservationModeKey } from './reservation.config';
-import { DOW, DAY_MS, epochDay, fmtDM, fmtDMY, toISODate, HOURS, weekStart } from './date-utils';
+import { DOW, DAY_MS, epochDay, fmtDM, fmtDMY, toISODate, weekStart } from './date-utils';
+import { useSettings } from './useSettings';
 import { useZone, useSingletonObject } from '../../content/hooks';
 import { useEdit } from '../../content/edit-context';
 import { EditableText, AddRowSlot } from '../../content/editable';
 import { EditStepNavigator, EmailReturnScreen, T, type EmailScreenKey } from './EditStepNavigator';
 import type { UiTextData, DocData } from '../../content/types';
-import { isEmail, priceOf } from '../../shared/reservation-rules';
+import { calendarHours, inSeason, isEmail, isOpen, priceOf, seasonLabel } from '../../shared/reservation-rules';
 
 interface ApiReservation {
   date: string;
@@ -47,7 +48,10 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
   const NOW = new Date();
   const [step, setStep] = useState(1);
   const [emailSent, setEmailSent] = useState(false);
-  const [emailVerification, setEmailVerification] = useState(true);
+  const { settings, ready } = useSettings(mode);
+  // V editaci ověřování řídí navigátor stavů, po odeslání odpověď serveru; jinak platí nastavení.
+  const [verificationOverride, setEmailVerification] = useState<boolean | null>(null);
+  const emailVerification = verificationOverride ?? (edit.enabled || settings.email_verification);
   const [weekOff, setWeekOff] = useState(0);
   const calScrollRef = useRef<HTMLDivElement>(null);
   // Náhled návratové stránky z e-mailu (jen v editaci; přepíná navigátor)
@@ -125,19 +129,7 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
       .then(r => r.json())
       .then((data: unknown) => setBlockedSlots(data as BlockedSlot[]))
       .catch(() => setBlockedSlots([]));
-  }, [mode]);
-
-  // Načíst nastavení e-mailového ověřování (v editaci ho řídí navigátor stavů)
-  useEffect(() => {
-    if (edit.enabled) return;
-    fetch(`/api/settings?activity=${mode}`)
-      .then(r => r.json())
-      .then((data: unknown) => {
-        const d = data as { email_verification: boolean };
-        setEmailVerification(d.email_verification);
-      })
-      .catch(() => setEmailVerification(true));
-  }, [mode, edit.enabled]);
+  }, [mode, refreshKey]);
 
   const rangeLabel = `${fmtDM(week[0])} – ${fmtDMY(week[6])}`;
 
@@ -156,6 +148,7 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
     const dn = epochDay(date);
     const isToday = dn === epochDay(NOW);
     if (dn < epochDay(NOW) || (isToday && h < NOW.getHours())) return { st: 'past' };
+    if (!isOpen(toISODate(date), h, settings)) return { st: 'closed' };
     const block = findBlock(date, h);
     if (block) return { st: 'blocked', blockNote: block.note_public ? block.note : undefined };
     const count = busySlots.get(`${toISODate(date)}-${h}`) ?? 0;
@@ -164,6 +157,22 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
     } else {
       const remaining = Math.max(0, cfg.capacity! - count);
       return { st: remaining < spots ? 'full' : 'free', remaining };
+    }
+  }
+
+  const hours = calendarHours(settings);
+  const season = seasonLabel(settings);
+  const outOfSeason = week.some((d) => !inSeason(toISODate(d), settings));
+
+  /** Popisek políčka při najetí myší. */
+  function slotTitle(d: Date, h: number, info: { st: string; blockNote?: string }): string {
+    if (info.st === 'past') return 'Již proběhlo';
+    const when = `${DOW[d.getDay()]} ${fmtDM(d)} ${h}:00 – ${h + 1}:00`;
+    switch (info.st) {
+      case 'free': return when;
+      case 'closed': return `${when}\n${inSeason(toISODate(d), settings) ? 'Zavřeno' : 'Mimo sezónu'}`;
+      case 'blocked': return `${when}\n${info.blockNote || 'Nedostupné'}`;
+      default: return `${when}\n${mode === 'gym' ? 'Plně obsazeno' : 'Obsazeno'}`;
     }
   }
 
@@ -260,6 +269,7 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
     setSel({ dayNo: null, slots: [] });
     setForm((f) => ({ name: f.name, email: f.email, phone: f.phone, note: '', payment: 'hotove' }));
     setTouched(false);
+    setEmailVerification(null);
     setRefreshKey(k => k + 1);
     window.scrollTo(0, 0);
   }
@@ -290,6 +300,8 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
     );
   }
 
+  const holdNotice = <T k="hold_notice" fallback="Rezervaci potvrďte odkazem v e-mailu do 60 minut, potom se termín uvolní." />;
+
   // ---------- SUCCESS ----------
   if (step === 4) {
     // requiresConfirmation = ověřování zapnuto A e-mail byl odeslán
@@ -302,7 +314,12 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
     if (requiresConfirmation) {
       leadText = <T k="success_lead_confirm" fallback="Termín je předběžně zarezervován. Aby byla rezervace platná, je nutné ji potvrdit kliknutím na odkaz v e-mailu." />;
       emailSectionTitle = <T k="success_title_confirm" fallback="Zkontrolujte e-mail a potvrďte rezervaci" />;
-      emailSectionNote = <T k="success_note_confirm" fallback="Odkaz k potvrzení jsme odeslali na výše uvedenou adresu. Rezervaci lze stejným odkazem kdykoliv zdarma zrušit." />;
+      emailSectionNote = (
+        <>
+          <strong className="skp-hold">{holdNotice}</strong>
+          <T k="success_note_confirm" fallback="Odkaz k potvrzení jsme odeslali na výše uvedenou adresu. Rezervaci lze stejným odkazem kdykoliv zdarma zrušit." />
+        </>
+      );
     } else if (emailVerification && !emailSent) {
       leadText = <T k="success_lead_done" fallback="Rezervace je platná a termín je zarezervován." />;
       emailSectionTitle = <T k="success_title_auto" fallback="Rezervace je potvrzena automaticky" />;
@@ -467,20 +484,26 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
           </div>
         )}
 
+        {outOfSeason && (
+          <div className="skp-cal-season" role="status">
+            <Icon.cal size={15} /> Sezóna trvá {season}. Mimo ni rezervovat nejde.
+          </div>
+        )}
+
         <div className="sk-cal-scroll-outer">
           <div className="sk-cal-scroll" ref={calScrollRef}>
-        <div className="sk-cal-grid" style={{
+        <div className="sk-cal-grid" aria-busy={!ready} style={{
           gridTemplateColumns: `${TIME_COL_W}px repeat(7, minmax(${MIN_COL_W}px, 1fr))`,
-          gridTemplateRows: `28px repeat(${HOURS.length}, 1fr)`,
+          gridTemplateRows: `28px repeat(${hours.length}, 1fr)`,
         }}>
           <div className="sk-cal-cell sk-cal-headrow time"></div>
           {week.map((d) => (
             <div key={d.getTime()} className="sk-cal-cell sk-cal-headrow">{DOW[d.getDay()]} {fmtDM(d)}</div>
           ))}
-          {HOURS.map((h) => (
+          {hours.map((h) => (
             <React.Fragment key={h}>
               <div className="sk-cal-cell sk-cal-time">{h}:00 – {h + 1}:00</div>
-              {week.map((d) => {
+              {week.map((d, i) => {
                 const info = slotInfo(d, h);
                 const isSel = epochDay(d) === dayNo && slots.includes(h);
                 let selCls = '';
@@ -495,8 +518,10 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
                   <div
                     key={d.getTime() + '-' + h}
                     className={cls}
+                    data-day={i}
+                    data-hour={h}
                     onClick={() => clickSlot(d, h, info.st)}
-                    title={info.st === 'free' ? `${DOW[d.getDay()]} ${fmtDM(d)} ${h}:00 – ${h + 1}:00` : info.st === 'past' ? 'Již proběhlo' : info.st === 'blocked' ? `${DOW[d.getDay()]} ${fmtDM(d)} ${h}:00 – ${h + 1}:00\n${info.blockNote || 'Nedostupné'}` : `${DOW[d.getDay()]} ${fmtDM(d)} ${h}:00 – ${h + 1}:00\n${mode === 'gym' ? 'Plně obsazeno' : 'Obsazeno'}`}
+                    title={slotTitle(d, h, info)}
                   >
                     {mode === 'gym' && (info.st === 'free' || info.st === 'full') && (
                       <span className="cap">{info.remaining}</span>
@@ -514,6 +539,7 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
           <span><i className="sw" style={{ background: 'var(--sk-status-ok)' }} />Volno</span>
           <span><i className="sw" style={{ background: 'var(--sk-status-busy)' }} />{mode === 'gym' ? 'Plno' : 'Obsazeno'}</span>
           <span><i className="sw" style={{ background: 'var(--sk-green-800)' }} />Vaše volba</span>
+          <span><i className="sw" style={{ background: 'var(--sk-status-na)' }} />Zavřeno</span>
           {blockedSlots.length > 0 && (
             <span><i className="sw" style={{ background: 'var(--sk-blocked)' }} />Nedostupné</span>
           )}
@@ -626,6 +652,7 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
               : <T k="payment_full_prevod" fallback="Převodem na účet Sokola" />}</span>
           </div>
           <div className="kv"><span className="k">Celkem k úhradě</span><span className="v" style={{ fontSize: 18 }}>{total} Kč</span></div>
+          {emailVerification && <strong className="skp-hold">{holdNotice}</strong>}
           <p style={{ fontSize: 13, color: 'var(--sk-mute)', margin: '8px 0 0', lineHeight: 1.5 }}>{emailVerification
             ? <T k="review_cancel_verify" fallback="Rezervaci lze kdykoliv zdarma zrušit kliknutím na odkaz v potvrzovacím e-mailu." />
             : <T k="review_cancel_noverify" fallback="Rezervaci lze zrušit kontaktováním správce." />}</p>

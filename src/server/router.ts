@@ -24,16 +24,13 @@ import {
   handleListMedia,
   handleDeleteMedia,
 } from './media.ts';
-import {
-  sendAlert,
-  sendConfirmationEmail,
-  sendConfirmedEmail,
-} from './email.ts';
-import { insertIfFree, isBlocked, updateHoursIfFree } from './occupancy.ts';
-import { closedReason, parseHours, parseReservation, type ReservationInput } from './reservation-input.ts';
+import { sendAlert, sendReservationEmail, type ReservationEmailData } from './email.ts';
+import { handleCancelLink, handleConfirmLink } from './email-links.ts';
+import { active, confirmIfFree, holdCutoff, insertIfFree, isBlocked, updateHoursIfFree } from './occupancy.ts';
+import { closedReason, parseHours, parseReservation } from './reservation-input.ts';
 import { getSettings } from './settings.ts';
 import { BadBody, readJson } from './http.ts';
-import { isActivity, isEmail, type Activity } from '../shared/reservation-rules.ts';
+import { isActivity, isEmail, isOpeningRules, isPast, type Activity } from '../shared/reservation-rules.ts';
 import {
   handleReservationAdminSession,
   isReservationAdmin,
@@ -102,29 +99,6 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-function html(body: string, status = 200): Response {
-  return new Response(`<!DOCTYPE html><html lang="cs"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rezervace · TJ Sokol Kramolna</title><style>body{font-family:system-ui,sans-serif;max-width:480px;margin:80px auto;padding:0 24px;color:#222}p{font-size:1.1rem;line-height:1.6}</style></head><body><p>${body}</p></body></html>`, {
-    status,
-    headers: { 'Content-Type': 'text/html; charset=UTF-8' },
-  });
-}
-
-/** Text průvodce z CMS (zóna resv.texts) — pro návratové stránky z e-mailu. */
-async function getUiText(env: Env, key: string, fallback: string): Promise<string> {
-  try {
-    const { results } = await env.DB.prepare(
-      "SELECT data FROM content_objects WHERE zone = 'resv.texts' AND hidden = 0"
-    ).all<{ data: string }>();
-    for (const r of results) {
-      const d = JSON.parse(r.data) as { key?: string; text?: string };
-      if (d.key === key && d.text) return d.text;
-    }
-  } catch {
-    // tabulka content_objects nemusí existovat — použije se fallback
-  }
-  return fallback;
-}
-
 async function handleGetSettings(request: Request, env: Env): Promise<Response> {
   const activity = new URL(request.url).searchParams.get('activity');
   if (!activity) return json({ error: 'Missing activity' }, 400);
@@ -135,15 +109,24 @@ async function handleGetSettings(request: Request, env: Env): Promise<Response> 
 
 async function handlePatchSettings(request: Request, env: Env): Promise<Response> {
   const activity = new URL(request.url).searchParams.get('activity');
-  if (!activity) return json({ error: 'Missing activity' }, 400);
+  if (!isActivity(activity)) return json({ error: 'Neznámá aktivita.' }, 400);
 
-  const body = await readJson(request) as { email_verification?: boolean };
-  if (body.email_verification === undefined) return json({ error: 'Missing email_verification' }, 400);
+  const body = await readJson(request);
+  const verification = body.email_verification;
+  if (verification !== undefined) {
+    if (typeof verification !== 'boolean') return json({ error: 'Neplatné nastavení ověřování.' }, 400);
+    await env.DB.prepare(
+      'INSERT INTO settings (activity, email_verification) VALUES (?, ?) ON CONFLICT(activity) DO UPDATE SET email_verification = excluded.email_verification'
+    ).bind(activity, verification ? 1 : 0).run();
+    return json({ ok: true });
+  }
 
+  if (!isOpeningRules(body)) return json({ error: 'Neplatná sezóna nebo otevírací doba.' }, 400);
   await env.DB.prepare(
-    'INSERT INTO settings (activity, email_verification) VALUES (?, ?) ON CONFLICT(activity) DO UPDATE SET email_verification = excluded.email_verification'
-  ).bind(activity, body.email_verification ? 1 : 0).run();
-
+    `INSERT INTO settings (activity, season_from, season_to, weekday_from, weekday_to, weekend_from, weekend_to) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(activity) DO UPDATE SET season_from = excluded.season_from, season_to = excluded.season_to,
+       weekday_from = excluded.weekday_from, weekday_to = excluded.weekday_to, weekend_from = excluded.weekend_from, weekend_to = excluded.weekend_to`
+  ).bind(activity, body.season_from, body.season_to, body.weekday_from, body.weekday_to, body.weekend_from, body.weekend_to).run();
   return json({ ok: true });
 }
 
@@ -159,13 +142,13 @@ async function handleGetReservations(request: Request, env: Env): Promise<Respon
   }
 
   const { results } = await env.DB.prepare(
-    'SELECT date, hours, spots FROM reservations WHERE activity = ? AND date >= ? AND date <= ? ORDER BY date, id'
-  ).bind(activity, from, to).all<Pick<ReservationRow, 'date' | 'hours' | 'spots'>>();
+    `SELECT date, hours, spots FROM reservations WHERE activity = ? AND date >= ? AND date <= ? AND ${active('reservations', '?')} ORDER BY date, id`
+  ).bind(activity, from, to, holdCutoff()).all<Pick<ReservationRow, 'date' | 'hours' | 'spots'>>();
 
   return json(results.map(r => ({ ...r, hours: JSON.parse(r.hours) as number[] })));
 }
 
-/** Správa: celé rezervace včetně kontaktů (bez tokenu z e-mailového odkazu). */
+/** Správa: celé rezervace včetně kontaktů (bez tokenu z e-mailového odkazu a bez propadlých). */
 async function handleGetAdminReservations(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const activity = url.searchParams.get('activity');
@@ -177,18 +160,19 @@ async function handleGetAdminReservations(request: Request, env: Env): Promise<R
   }
 
   const { results } = await env.DB.prepare(
-    'SELECT id, activity, date, hours, spots, name, email, phone, note, payment, price, created_at, confirmed_at FROM reservations WHERE activity = ? AND date >= ? AND date <= ? ORDER BY date, id'
-  ).bind(activity, from, to).all<Omit<ReservationRow, 'cancel_token'>>();
+    `SELECT id, activity, date, hours, spots, name, email, phone, note, payment, price, created_at, confirmed_at
+     FROM reservations WHERE activity = ? AND date >= ? AND date <= ? AND ${active('reservations', '?')} ORDER BY date, id`
+  ).bind(activity, from, to, holdCutoff()).all<Omit<ReservationRow, 'cancel_token'>>();
 
   return json(results.map(r => ({ ...r, hours: JSON.parse(r.hours) as number[] })));
 }
 
 /** Upozorní správce, že zákazníkovi nešel odeslat e-mail o rezervaci. */
-function alertEmailFailure(env: Env, body: ReservationInput, error: unknown): Promise<void> {
+function alertEmailFailure(env: Env, body: ReservationEmailData, error: unknown, outcome = 'Rezervace byla automaticky potvrzena.'): Promise<void> {
   return sendAlert(
     env,
     'Sokol Kramolna: selhalo odesílání e-mailu',
-    `Nepodařilo se odeslat potvrzovací e-mail zákazníkovi ${body.name} (${body.email}).\n\nRezervace byla automaticky potvrzena.\n\nChyba: ${error}\n\nPravděpodobná příčina: expirovaný Gmail refresh token. Postup obnovy viz GMAIL.md.`,
+    `Nepodařilo se odeslat e-mail zákazníkovi ${body.name} (${body.email}).\n\n${outcome}\n\nChyba: ${error}\n\nPravděpodobná příčina: expirovaný Gmail refresh token. Postup obnovy viz GMAIL.md.`,
   ).catch(alertErr => console.error('Alert send failed:', alertErr));
 }
 
@@ -227,7 +211,7 @@ async function handlePostReservation(
 
   if (emailVerification) {
     try {
-      await sendConfirmationEmail(env, input, token, origin);
+      await sendReservationEmail(env, 'confirmation', input, { token, origin });
       emailSent = true;
     } catch (err) {
       emailError = err;
@@ -246,7 +230,7 @@ async function handlePostReservation(
     }
   } else {
     try {
-      await sendConfirmedEmail(env, input, token, origin);
+      await sendReservationEmail(env, 'confirmed', input, { token, origin });
       emailSent = true;
     } catch (err) {
       console.error('Confirmed email send failed:', err);
@@ -271,8 +255,8 @@ async function handlePatchReservation(request: Request, env: Env): Promise<Respo
   }
 
   const row = await env.DB.prepare(
-    'SELECT activity, date, hours FROM reservations WHERE id = ?'
-  ).bind(id).first<{ activity: Activity; date: string; hours: string }>();
+    `SELECT activity, date, hours FROM reservations WHERE id = ? AND ${active('reservations', '?')}`
+  ).bind(id, holdCutoff()).first<{ activity: Activity; date: string; hours: string }>();
 
   if (!row) return json({ error: 'Not found' }, 404);
 
@@ -400,18 +384,32 @@ async function handleDeleteBlocked(request: Request, env: Env): Promise<Response
   return json({ ok: true });
 }
 
-async function handleDeleteReservation(request: Request, env: Env): Promise<Response> {
+/** Smaže rezervaci a zákazníkovi o tom napíše, pokud má e-mail a termín ještě neproběhl. */
+async function handleDeleteReservation(request: Request, env: Env, ctx: WaitUntilCtx): Promise<Response> {
   const url = new URL(request.url);
   const idStr = url.pathname.split('/').pop();
   const id = idStr ? parseInt(idStr, 10) : NaN;
 
   if (isNaN(id)) return json({ error: 'Invalid id' }, 400);
 
-  const { success } = await env.DB.prepare(
-    'DELETE FROM reservations WHERE id = ?'
-  ).bind(id).run();
+  const row = await env.DB.prepare(
+    'DELETE FROM reservations WHERE id = ? RETURNING *'
+  ).bind(id).first<ReservationRow>();
 
-  return json({ ok: success });
+  const hours = row ? JSON.parse(row.hours) as number[] : [];
+  if (!row || !isEmail(row.email) || hours.every(h => isPast(row.date, h, new Date()))) {
+    return json({ ok: true, emailSent: null });
+  }
+
+  const reservation = { ...row, hours };
+  try {
+    await sendReservationEmail(env, 'cancelled', reservation);
+    return json({ ok: true, emailSent: true });
+  } catch (err) {
+    console.error('Cancelled email send failed:', err);
+    ctx.waitUntil(alertEmailFailure(env, reservation, err, 'Správce rezervaci zrušil a zákazník o tom neví. Zavolejte mu.'));
+    return json({ ok: true, emailSent: false });
+  }
 }
 
 async function handleAdminConfirm(request: Request, env: Env): Promise<Response> {
@@ -421,46 +419,11 @@ async function handleAdminConfirm(request: Request, env: Env): Promise<Response>
 
   if (isNaN(id)) return json({ error: 'Invalid id' }, 400);
 
-  const result = await env.DB.prepare(
-    'UPDATE reservations SET confirmed_at = ? WHERE id = ? AND confirmed_at IS NULL'
-  ).bind(new Date().toISOString(), id).run();
-
-  return json({ ok: result.meta.changes > 0 });
-}
-
-async function handleConfirmReservation(request: Request, env: Env): Promise<Response> {
-  const token = new URL(request.url).searchParams.get('token');
-  if (!token) return html(await getUiText(env, 'email_link_invalid', 'Neplatný odkaz.'), 400);
-
-  const result = await env.DB.prepare(
-    'UPDATE reservations SET confirmed_at = ? WHERE cancel_token = ? AND confirmed_at IS NULL'
-  ).bind(new Date().toISOString(), token).run();
-
-  if (result.meta.changes === 0) {
-    const row = await env.DB.prepare(
-      'SELECT confirmed_at FROM reservations WHERE cancel_token = ?'
-    ).bind(token).first<{ confirmed_at: string | null }>();
-
-    if (row?.confirmed_at) return html(await getUiText(env, 'email_confirm_already', 'Rezervace již byla potvrzena dříve. Děkujeme!'));
-    return html(await getUiText(env, 'email_confirm_notfound', 'Rezervace nebyla nalezena nebo již neexistuje.'), 404);
-  }
-
-  return html(await getUiText(env, 'email_confirm_ok', 'Rezervace byla úspěšně potvrzena. Děkujeme!'));
-}
-
-async function handleCancelReservation(request: Request, env: Env): Promise<Response> {
-  const token = new URL(request.url).searchParams.get('token');
-  if (!token) return html(await getUiText(env, 'email_link_invalid', 'Neplatný odkaz.'), 400);
-
-  const result = await env.DB.prepare(
-    'DELETE FROM reservations WHERE cancel_token = ?'
-  ).bind(token).run();
-
-  if (result.meta.changes === 0) {
-    return html(await getUiText(env, 'email_cancel_notfound', 'Rezervace nebyla nalezena nebo již byla zrušena.'), 404);
-  }
-
-  return html(await getUiText(env, 'email_cancel_ok', 'Rezervace byla úspěšně zrušena.'));
+  const row = await env.DB.prepare('SELECT activity, confirmed_at FROM reservations WHERE id = ?')
+    .bind(id).first<{ activity: Activity; confirmed_at: string | null }>();
+  if (!row || row.confirmed_at) return json({ ok: false });
+  if (await confirmIfFree(env.DB, id, row.activity)) return json({ ok: true });
+  return json({ error: 'Lhůta na potvrzení vypršela a termín mezitím obsadil někdo jiný.' }, 409);
 }
 
 /**
@@ -597,19 +560,19 @@ async function dispatch(
   }
 
   if (pathname === '/api/reservations/confirm') {
-    if (method === 'GET') return handleConfirmReservation(request, env);
+    if (method === 'GET' || method === 'POST') return handleConfirmLink(request, env);
     return new Response('Method Not Allowed', { status: 405 });
   }
 
   if (pathname === '/api/reservations/cancel') {
-    if (method === 'GET') return handleCancelReservation(request, env);
+    if (method === 'GET' || method === 'POST') return handleCancelLink(request, env);
     return new Response('Method Not Allowed', { status: 405 });
   }
 
   if (pathname.startsWith('/api/reservations/')) {
     const denied = requireReservationAdmin(request);
     if (denied) return denied;
-    if (method === 'DELETE') return handleDeleteReservation(request, env);
+    if (method === 'DELETE') return handleDeleteReservation(request, env, ctx);
     if (method === 'POST') return handleAdminConfirm(request, env);
     if (method === 'PATCH') return handlePatchReservation(request, env);
     return new Response('Method Not Allowed', { status: 405 });

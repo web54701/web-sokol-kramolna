@@ -15,6 +15,9 @@ export const isActivity = (value: unknown): value is Activity =>
 export const priceOf = (activity: Activity, hours: number, spots = 1): number =>
   ACTIVITIES[activity].pricePerHour * hours * spots;
 
+/** Jak dlouho drží termín nepotvrzená rezervace. Texty na webu a v e-mailu uvádějí stejnou lhůtu. */
+export const HOLD_MINUTES = 60;
+
 /** Jeden e-mail bez mezer, čárek a závorek — do hlavičky zprávy nesmí projít nic dalšího. */
 export const isEmail = (value: string): boolean =>
   value.length <= 254 && /^[^@\s,;<>"]+@[^@\s,;<>"]+\.[^@\s,;<>"]+$/.test(value);
@@ -74,6 +77,19 @@ export function isOpen(date: string, hour: number, rules: OpeningRules): boolean
   return inSeason(date, rules)
     && hour >= (weekend ? rules.weekend_from : rules.weekday_from)
     && hour < (weekend ? rules.weekend_to : rules.weekday_to);
+}
+
+/** Hodiny, které má kalendář ukázat: od nejdřívějšího otevření po nejpozdější zavření. */
+export function calendarHours(rules: OpeningRules): number[] {
+  const from = Math.min(rules.weekday_from, rules.weekend_from);
+  const to = Math.max(rules.weekday_to, rules.weekend_to);
+  return Array.from({ length: to - from }, (_, i) => from + i);
+}
+
+/** „1. 4. – 31. 10.“, nebo null při celoročním provozu. */
+export function seasonLabel(rules: OpeningRules): string | null {
+  const dm = (md: string) => { const [m, d] = md.split('-').map(Number); return `${d}. ${m}.`; };
+  return rules.season_from && rules.season_to ? `${dm(rules.season_from)} – ${dm(rules.season_to)}` : null;
 }
 
 // ---------- Čas ----------

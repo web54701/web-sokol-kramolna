@@ -81,7 +81,6 @@ export type ActivityMetaData = {
 };
 export type StatData = { v: string; k: string };
 export type RuleData = { text: string };
-export type HoursRowData = { days: string; time: string };
 export type PriceRowData = { lbl: string; sub: string; val: string };
 
 export type UiTextData = { key: string; text: string };

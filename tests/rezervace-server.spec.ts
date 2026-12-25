@@ -1,5 +1,5 @@
 import {
-  test, expect, reservation, openReservation, slot, day, iso, dmy, CT, PA, type Db,
+  test, expect, reservation, minutesAgo, openReservation, slot, day, iso, dmy, CT, PA, type Db,
 } from './support/fixtures.ts';
 
 const post = '/api/reservations';
@@ -277,17 +277,40 @@ test.describe('A04 E-maily', () => {
 });
 
 test.describe('A07 Potvrzení odkazem z e-mailu', () => {
-  test('A07 odkaz z doručené zprávy rezervaci potvrdí, druhé kliknutí to oznámí', async ({ page, api, db, mail }) => {
-    await api.post(post, { data: reservation() });
+  test('A07 odkaz z doručené zprávy ukáže rezervaci, potvrdí ji až tlačítko', async ({ page, api, db, mail }) => {
+    await api.post(post, { data: reservation({ name: 'Jana <b>Testová</b> & syn' }) });
     const link = (await mail.customer())[0].text.match(/http\S+\/confirm\?token=\S+/)![0];
+    // Kontrola pošty odkaz otevře, případně jen ověří hlavičky — nic se tím nesmí stát.
+    expect((await api.get(link)).status()).toBe(200);
     expect((await page.goto(link))!.status()).toBe(200);
+    for (const text of ['Tenis · Kurt 1 · antuka', dmy(day(CT)), '14:00–16:00', 'Jana <b>Testová</b> & syn', '200 Kč', 'Osobně při vrácení klíčů']) {
+      await expect(page.locator('dl')).toContainText(text);
+    }
+    expect((await db.reservations())[0].confirmed_at).toBeNull();
+
+    await page.getByRole('button', { name: 'Potvrdit rezervaci' }).click();
     await expect(page.getByText('Rezervace byla úspěšně potvrzena. Děkujeme!')).toBeVisible();
     const [{ confirmed_at }] = await db.reservations();
     expect(confirmed_at).not.toBeNull();
 
     expect((await page.goto(link))!.status()).toBe(200);
     await expect(page.getByText('Rezervace již byla potvrzena dříve. Děkujeme!')).toBeVisible();
+    await expect(page.getByRole('button')).toHaveCount(0);
+    await api.post(link);
     expect((await db.reservations())[0].confirmed_at).toBe(confirmed_at);
+  });
+
+  test('A07 po 60 minutách potvrdit nejde a termín je volný', async ({ page, api, db }) => {
+    const inTime = await db.addReservation({ hours: [9], created_at: minutesAgo(58) });
+    const late = await db.addReservation({ created_at: minutesAgo(61) });
+    const url = (token: string | null) => `/api/reservations/confirm?token=${token}`;
+    expect((await api.post(url(inTime.cancel_token))).status()).toBe(200);
+    expect((await api.post(url(late.cancel_token))).status()).toBe(410);
+    expect((await page.goto(url(late.cancel_token)))!.status()).toBe(410);
+    await expect(page.getByText('Lhůta 60 minut na potvrzení vypršela a termín se uvolnil.')).toBeVisible();
+    await expect(page.getByRole('button')).toHaveCount(0);
+    expect((await db.reservations()).map((r) => r.confirmed_at !== null)).toEqual([true, false]);
+    expect((await api.post(post, { data: reservation() })).status()).toBe(201);
   });
 
   test('A07 neznámý odkaz 404, odkaz bez tokenu 400, nic se nepotvrdí', async ({ page, db }) => {
@@ -301,19 +324,24 @@ test.describe('A07 Potvrzení odkazem z e-mailu', () => {
 
   test('A07 zrušenou rezervaci už potvrdit nejde', async ({ api, db }) => {
     const { cancel_token } = await db.addReservation();
-    await api.get(`/api/reservations/cancel?token=${cancel_token}`);
+    await api.post(`/api/reservations/cancel?token=${cancel_token}`);
+    expect((await api.post(`/api/reservations/confirm?token=${cancel_token}`)).status()).toBe(404);
     expect((await api.get(`/api/reservations/confirm?token=${cancel_token}`)).status()).toBe(404);
   });
 });
 
 test.describe('A08 Zrušení odkazem z e-mailu', () => {
-  test('A08 odkaz z doručené zprávy rezervaci smaže a termín uvolní', async ({ page, api, db, mail }) => {
+  test('A08 odkaz z doručené zprávy ukáže rezervaci, smaže ji až tlačítko a termín se uvolní', async ({ page, api, db, mail }) => {
     await db.addReservation({ hours: [18], name: 'Jiný zákazník' });
     await api.post(post, { data: reservation() });
     const link = (await mail.customer())[0].text.match(/http\S+\/cancel\?token=\S+/)![0];
     await mail.reset();
 
+    expect((await api.get(link)).status()).toBe(200);
     expect((await page.goto(link))!.status()).toBe(200);
+    await expect(page.locator('dl')).toContainText('14:00–16:00');
+    expect(await db.reservations()).toHaveLength(2);
+    await page.getByRole('button', { name: 'Zrušit rezervaci' }).click();
     await expect(page.getByText('Rezervace byla úspěšně zrušena.')).toBeVisible();
     expect((await db.reservations()).map((r) => r.name)).toEqual(['Jiný zákazník']);
     expect(await mail.requests()).toEqual([]);
@@ -328,16 +356,18 @@ test.describe('A08 Zrušení odkazem z e-mailu', () => {
 
   test('A08 zrušit jde i potvrzenou rezervaci', async ({ api, db }) => {
     const { cancel_token } = await db.addReservation({ confirmed_at: new Date().toISOString() });
-    expect((await api.get(`/api/reservations/cancel?token=${cancel_token}`)).status()).toBe(200);
+    expect((await api.post(`/api/reservations/cancel?token=${cancel_token}`)).status()).toBe(200);
     expect(await db.reservations()).toEqual([]);
   });
 
-  test('A08 neznámý odkaz 404, odkaz bez tokenu 400, nic se nesmaže', async ({ page, db }) => {
+  test('A08 neznámý odkaz 404, odkaz bez tokenu 400, nic se nesmaže', async ({ page, api, db }) => {
     await db.addReservation({ cancel_token: null });
     expect((await page.goto('/api/reservations/cancel?token=neznamy'))!.status()).toBe(404);
     expect((await page.goto('/api/reservations/cancel'))!.status()).toBe(400);
     await expect(page.getByText('Neplatný odkaz.')).toBeVisible();
     expect((await page.goto('/api/reservations/cancel?token=null'))!.status()).toBe(404);
+    expect((await api.post('/api/reservations/cancel?token=null')).status()).toBe(404);
+    expect((await api.post('/api/reservations/cancel')).status()).toBe(400);
     expect(await db.reservations()).toHaveLength(1);
   });
 });

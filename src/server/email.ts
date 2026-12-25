@@ -126,11 +126,15 @@ type EmailTemplate = { subject: string; body: string };
 const DEFAULT_EMAIL_TEMPLATES: Record<string, EmailTemplate> = {
   confirmation: {
     subject: 'Potvrzení rezervace – TJ Sokol Kramolna',
-    body: 'Dobrý den, {name},\n\nVaše rezervace byla přijata. Níže najdete shrnutí a odkazy pro potvrzení nebo zrušení.\n\nAktivita: {activity}\nDatum:    {date}\nHodiny:   {hours}\nCena:     {price} Kč\nPlatba:   {payment}\n\n─────────────────────────────────────────\nPOTVRDIT REZERVACI:\n{confirmUrl}\n\nZRUŠIT REZERVACI:\n{cancelUrl}\n─────────────────────────────────────────\n\nS pozdravem,\nTJ Sokol Kramolna',
+    body: 'Dobrý den, {name},\n\nVaše rezervace byla přijata. Níže najdete shrnutí a odkazy pro potvrzení nebo zrušení.\n\nAktivita: {activity}\nDatum:    {date}\nHodiny:   {hours}\nCena:     {price} Kč\nPlatba:   {payment}\n\n─────────────────────────────────────────\nPOTVRDIT REZERVACI (do 60 minut, potom se termín uvolní):\n{confirmUrl}\n\nZRUŠIT REZERVACI:\n{cancelUrl}\n─────────────────────────────────────────\n\nS pozdravem,\nTJ Sokol Kramolna',
   },
   confirmed: {
     subject: 'Rezervace potvrzena – TJ Sokol Kramolna',
     body: 'Dobrý den, {name},\n\nVaše rezervace byla potvrzena. Níže najdete souhrn.\n\nAktivita: {activity}\nDatum:    {date}\nHodiny:   {hours}\nCena:     {price} Kč\nPlatba:   {payment}\n\n─────────────────────────────────────────\nZRUŠIT REZERVACI:\n{cancelUrl}\n─────────────────────────────────────────\n\nS pozdravem,\nTJ Sokol Kramolna',
+  },
+  cancelled: {
+    subject: 'Rezervace zrušena – TJ Sokol Kramolna',
+    body: 'Dobrý den, {name},\n\nVaši rezervaci jsme museli zrušit.\n\nAktivita: {activity}\nDatum:    {date}\nHodiny:   {hours}\n\nPokud chcete vědět víc nebo si domluvit jiný termín, ozvěte se nám. Kontakty najdete na webu.\n\nS pozdravem,\nTJ Sokol Kramolna',
   },
 };
 
@@ -153,16 +157,15 @@ function fillTemplate(template: string, vars: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => vars[key] ?? match);
 }
 
-function buildEmailVars(body: ReservationEmailData, token: string, origin: string): Record<string, string> {
+/** Údaje rezervace tak, jak je čte zákazník v e-mailu a na stránkách z něj. */
+export function describeReservation(r: ReservationEmailData): Record<string, string> {
   return {
-    name: body.name,
-    activity: ACTIVITY_LABELS[body.activity] ?? body.activity,
-    date: formatDate(body.date),
-    hours: buildHoursFormatted(body.hours),
-    price: String(body.price),
-    payment: PAYMENT_LABELS[body.payment] ?? body.payment,
-    confirmUrl: `${origin}/api/reservations/confirm?token=${token}`,
-    cancelUrl: `${origin}/api/reservations/cancel?token=${token}`,
+    name: r.name,
+    activity: ACTIVITY_LABELS[r.activity] ?? r.activity,
+    date: formatDate(r.date),
+    hours: buildHoursFormatted(r.hours),
+    price: String(r.price),
+    payment: PAYMENT_LABELS[r.payment] ?? r.payment,
   };
 }
 
@@ -179,51 +182,30 @@ function buildHoursFormatted(hours: number[]): string {
   return ranges.join(', ');
 }
 
-export async function sendConfirmationEmail(
+/** Pošle zákazníkovi zprávu podle šablony z administrace. `link` chybí u zprávy o zrušení. */
+export async function sendReservationEmail(
   env: EmailEnv,
-  body: ReservationEmailData,
-  token: string,
-  origin: string,
+  template: 'confirmation' | 'confirmed' | 'cancelled',
+  reservation: ReservationEmailData,
+  link?: { token: string; origin: string },
 ): Promise<void> {
   const access_token = await getGmailAccessToken(env);
-  const template = await getEmailTemplate(env, 'confirmation');
-  const vars = buildEmailVars(body, token, origin);
-  const emailBody = fillTemplate(template.body, vars);
+  const { subject, body } = await getEmailTemplate(env, template);
+  const vars = describeReservation(reservation);
+  if (link) {
+    vars.confirmUrl = `${link.origin}/api/reservations/confirm?token=${link.token}`;
+    vars.cancelUrl = `${link.origin}/api/reservations/cancel?token=${link.token}`;
+  }
 
   const mime = [
     `From: web54701@gmail.com`,
-    `To: ${body.email}`,
-    `Subject: ${encodeSubject(fillTemplate(template.subject, vars))}`,
+    `To: ${reservation.email}`,
+    `Subject: ${encodeSubject(fillTemplate(subject, vars))}`,
     `MIME-Version: 1.0`,
     `Content-Type: text/plain; charset=UTF-8`,
     `Content-Transfer-Encoding: base64`,
     ``,
-    wrapLines(textToBase64(emailBody)),
-  ].join('\r\n');
-
-  await sendGmailRaw(env, access_token, mime);
-}
-
-export async function sendConfirmedEmail(
-  env: EmailEnv,
-  body: ReservationEmailData,
-  token: string,
-  origin: string,
-): Promise<void> {
-  const access_token = await getGmailAccessToken(env);
-  const template = await getEmailTemplate(env, 'confirmed');
-  const vars = buildEmailVars(body, token, origin);
-  const emailBody = fillTemplate(template.body, vars);
-
-  const mime = [
-    `From: web54701@gmail.com`,
-    `To: ${body.email}`,
-    `Subject: ${encodeSubject(fillTemplate(template.subject, vars))}`,
-    `MIME-Version: 1.0`,
-    `Content-Type: text/plain; charset=UTF-8`,
-    `Content-Transfer-Encoding: base64`,
-    ``,
-    wrapLines(textToBase64(emailBody)),
+    wrapLines(textToBase64(fillTemplate(body, vars))),
   ].join('\r\n');
 
   await sendGmailRaw(env, access_token, mime);

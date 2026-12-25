@@ -1,5 +1,5 @@
 import {
-  test, expect, knownDefect, holdWeek, openPage, openReservation, slot, next, formField, fillContact, toReview, reservation,
+  test, expect, knownDefect, holdWeek, openPage, openReservation, slot, next, formField, fillContact, toReview, reservation, minutesAgo,
   day, iso, dm, dmy, dow, ST, CT, PA, SO,
 } from './support/fixtures.ts';
 import type { Page } from '@playwright/test';
@@ -147,6 +147,51 @@ test.describe('A03 Výběr termínu', () => {
   });
 });
 
+test.describe('A03 Kalendář podle sezóny a otevírací doby', () => {
+  test('A03 kalendář nabízí jen otevírací dobu, zavřenou hodinu nejde vybrat', async ({ page }) => {
+    await openReservation(page);
+    await expect(slot(page, CT, 7)).toHaveCount(0);
+    await expect(slot(page, CT, 21)).toHaveCount(0);
+    for (const [d, h, state] of [[CT, 8, /free/], [CT, 20, /free/], [SO, 8, /closed/], [SO, 9, /free/], [SO, 19, /free/], [SO, 20, /closed/]] as const) {
+      await expect(slot(page, d, h)).toHaveClass(state);
+    }
+    await expect(slot(page, SO, 8)).toHaveAttribute('title', /Zavřeno/);
+    await slot(page, SO, 8).click();
+    await expect(selected(page)).toHaveCount(0);
+    await openReservation(page, 'gym');
+    await expect(slot(page, CT, 6)).toHaveClass(/free/);
+    await expect(slot(page, CT, 21)).toHaveClass(/free/);
+    await expect(slot(page, SO, 7)).toHaveClass(/closed/);
+  });
+
+  test('A03 mimo sezónu je kalendář zavřený a řekne proč', async ({ page, db }) => {
+    const notice = page.locator('.skp-cal-season');
+    await openReservation(page);
+    await expect(notice).toHaveCount(0);
+    const last = iso(day(CT)).slice(5);
+    await db.setSeason('tenis', last, last);
+    await openReservation(page);
+    await expect(notice).toHaveText(`Sezóna trvá ${dm(day(CT))} – ${dm(day(CT))}. Mimo ni rezervovat nejde.`);
+    await expect(slot(page, CT, 14)).toHaveClass(/free/);
+    await expect(slot(page, PA, 14)).toHaveClass(/closed/);
+    await expect(slot(page, PA, 14)).toHaveAttribute('title', /Mimo sezónu/);
+    await slot(page, PA, 14).click();
+    await expect(selected(page)).toHaveCount(0);
+  });
+
+  test('A03 nepotvrzená rezervace drží termín 60 minut, potvrzená trvale', async ({ page, api, db }) => {
+    await db.addReservation({ hours: [14], created_at: minutesAgo(58) });
+    await db.addReservation({ hours: [16], created_at: minutesAgo(61) });
+    await db.addReservation({ hours: [18], created_at: minutesAgo(61), confirmed_at: minutesAgo(30) });
+    await openReservation(page);
+    await expect(slot(page, CT, 14)).toHaveClass(/busy/);
+    await expect(slot(page, CT, 16)).toHaveClass(/free/);
+    await expect(slot(page, CT, 18)).toHaveClass(/busy/);
+    const status = async (h: number) => (await api.post('/api/reservations', { data: reservation({ hours: [h] }) })).status();
+    expect([await status(14), await status(16), await status(18)]).toEqual([409, 201, 409]);
+  });
+});
+
 test.describe('A04 Odeslání rezervace', () => {
   test('A04 vyplněná rezervace se uloží se všemi údaji', async ({ page, db }) => {
     await openReservation(page);
@@ -199,10 +244,32 @@ test.describe('A04 Odeslání rezervace', () => {
       await reserve(page).click();
       await expect(page.locator('.skp-email-confirm-title')).toHaveText(v.title);
       await expect(page.locator('.skp-email-confirm-addr')).toHaveText('jana@test.invalid');
+      await expect(page.locator('.skp-hold')).toHaveCount(v.verification && v.sent ? 1 : 0);
       if (v.note) await expect(page.locator('.skp-email-confirm-note')).toContainText(v.note);
       await expect.poll(async () => (await db.reservations()).map((r) => r.confirmed_at !== null)).toEqual([v.confirmed]);
     });
   }
+
+  test('A04 lhůtu 60 minut uvádí souhrn před odesláním, závěr i e-mail', async ({ page, mail }) => {
+    const notice = 'Rezervaci potvrďte odkazem v e-mailu do 60 minut, potom se termín uvolní.';
+    await toReview(page);
+    await expect(page.locator('.skp-hold')).toHaveText(notice);
+    await reserve(page).click();
+    await expect(page.locator('.skp-email-confirm .skp-hold')).toHaveText(notice);
+    expect((await mail.customer())[0].text).toContain('(do 60 minut, potom se termín uvolní)');
+  });
+
+  test('A04 důvod odmítnutí serverem se zákazníkovi ukáže', async ({ page, db }) => {
+    await toReview(page);
+    await db.addBlock({ hours: [15] });
+    await reserve(page).click();
+    await expect(page.getByText('Vybraný termín je blokovaný. Vyberte prosím jiný čas.')).toBeVisible();
+    const other = iso(day(PA)).slice(5);
+    await db.setSeason('tenis', other, other);
+    await reserve(page).click();
+    await expect(page.getByText('Vybraný termín je mimo sezónu.')).toBeVisible();
+    expect(await db.reservations()).toEqual([]);
+  });
 
   const INVALID = [
     { name: 'prázdné jméno', fields: { name: '' }, message: 'Zadejte jméno (alespoň 2 znaky).' },

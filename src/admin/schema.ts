@@ -199,14 +199,6 @@ export const TYPES: Record<string, TypeDef> = {
     fields: [{ key: 'text', label: 'Text pravidla', widget: 'multiline' }],
     empty: { text: '' },
   },
-  hours_row: {
-    label: 'Řádek otevírací doby',
-    fields: [
-      { key: 'days', label: 'Dny', widget: 'text' },
-      { key: 'time', label: 'Čas', widget: 'text' },
-    ],
-    empty: { days: '', time: '' },
-  },
   price_row: {
     label: 'Řádek ceníku',
     fields: [
@@ -246,11 +238,11 @@ export const TYPES: Record<string, TypeDef> = {
   email_template: {
     label: 'E-mailová šablona',
     fields: [
-      { key: 'key', label: 'Systémový klíč', widget: 'text', help: 'Neměňte — podle klíče systém šablonu hledá (confirmation, confirmed).' },
+      { key: 'key', label: 'Systémový klíč', widget: 'text', help: 'Neměňte — podle klíče systém šablonu hledá (confirmation, confirmed, cancelled).' },
       { key: 'subject', label: 'Předmět', widget: 'text' },
       {
         key: 'body', label: 'Text e-mailu', widget: 'multiline',
-        help: 'Zástupné značky: {name}, {activity}, {date}, {hours}, {price}, {payment}, {confirmUrl}, {cancelUrl}.',
+        help: 'Zástupné značky: {name}, {activity}, {date}, {hours}, {price}, {payment}, {confirmUrl}, {cancelUrl}. Odkazy jen v prvních dvou šablonách; u potvrzení ponechte lhůtu 60 minut.',
       },
     ],
     empty: { key: '', subject: '', body: '' },
@@ -315,7 +307,6 @@ export const SECTIONS: Record<string, SectionDef> = {
       { zone: 'tenis.meta', title: 'Texty stránky', type: 'activity_meta', repeatable: false },
       { zone: 'tenis.stats', title: 'Statistiky', type: 'stat', repeatable: true },
       { zone: 'tenis.rules', title: 'Pravidla rezervace', type: 'rule', repeatable: true },
-      { zone: 'tenis.hours', title: 'Otevírací doba', type: 'hours_row', repeatable: true },
       { zone: 'tenis.price', title: 'Ceník', type: 'price_row', repeatable: true },
     ],
   },
@@ -326,7 +317,6 @@ export const SECTIONS: Record<string, SectionDef> = {
       { zone: 'gym.meta', title: 'Texty stránky', type: 'activity_meta', repeatable: false },
       { zone: 'gym.stats', title: 'Statistiky', type: 'stat', repeatable: true },
       { zone: 'gym.rules', title: 'Pravidla rezervace', type: 'rule', repeatable: true },
-      { zone: 'gym.hours', title: 'Otevírací doba', type: 'hours_row', repeatable: true },
       { zone: 'gym.price', title: 'Ceník', type: 'price_row', repeatable: true },
     ],
   },

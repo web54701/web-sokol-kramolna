@@ -152,7 +152,7 @@ test('Nesprávná metoda vrátí 405', async ({ api, manager }) => {
     [api, 'PUT', '/api/admin/media'], [api, 'GET', '/api/admin/media/1'], [api, 'PUT', '/api/admin/users'], [api, 'GET', '/api/admin/users/1'],
     [api, 'GET', '/api/auth/login'], [api, 'GET', '/api/auth/logout'], [api, 'POST', '/api/auth/me'], [api, 'POST', '/media/x.png'],
     [api, 'PUT', '/api/settings'], [api, 'PUT', '/api/blocked'], [api, 'GET', '/api/reservations/admin-session'],
-    [api, 'POST', '/api/reservations/confirm'], [api, 'POST', '/api/reservations/cancel'],
+    [api, 'PUT', '/api/reservations/confirm'], [api, 'DELETE', '/api/reservations/cancel'],
     [manager, 'PUT', '/api/reservations/admin'], [manager, 'GET', `/api/reservations/1?${iso(day(CT))}`], [manager, 'GET', '/api/blocked/1'],
   ];
   for (const [ctx, method, url] of cases) {

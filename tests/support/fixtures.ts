@@ -52,12 +52,12 @@ export class Db {
   sql<T = Row>(sql: string, ...params: unknown[]): Promise<T[]> { return this.post({ sql, params }) as Promise<T[]>; }
 
   async addReservation(over: Partial<ReservationRow> = {}): Promise<ReservationRow> {
-    const r = { ...reservation(), confirmed_at: null as string | null, cancel_token: crypto.randomUUID() as string | null, ...over };
+    const r = { ...reservation(), confirmed_at: null as string | null, cancel_token: crypto.randomUUID() as string | null, created_at: new Date().toISOString(), ...over };
     const [row] = await this.sql<{ id: number }>(
       `INSERT INTO reservations (activity, date, hours, spots, name, email, phone, note, payment, price, created_at, cancel_token, confirmed_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       r.activity, r.date, JSON.stringify(r.hours), r.spots, r.name, r.email, r.phone, r.note, r.payment, r.price,
-      new Date().toISOString(), r.cancel_token, r.confirmed_at);
+      r.created_at, r.cancel_token, r.confirmed_at);
     return { ...r, id: row.id };
   }
   async reservations(): Promise<ReservationRow[]> {
@@ -101,7 +101,10 @@ export type ReservationInput = {
   activity: string; date: string; hours: number[]; spots: number; name: string; email: string;
   phone: string; note: string; payment: string; price: number;
 };
-export type ReservationRow = ReservationInput & { id: number; cancel_token: string | null; confirmed_at: string | null };
+export type ReservationRow = ReservationInput & { id: number; cancel_token: string | null; created_at: string; confirmed_at: string | null };
+
+/** Čas vytvoření rezervace před daným počtem minut. */
+export const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 
 /** Správně vyplněná rezervace: čtvrtek 14–16 h, tenis. */
 export function reservation(over: Partial<ReservationInput> = {}): ReservationInput {
@@ -289,15 +292,16 @@ export async function openReservation(page: Page, activity: 'tenis' | 'gym' = 't
     .map((u) => page.waitForResponse((r) => r.url().includes(u)));
   await page.locator('.sk-subnav').getByText(activity === 'tenis' ? 'Rezervace kurtu' : 'Rezervace vstupu').click();
   await Promise.all(loaded);
+  await expect(page.locator('.sk-cal-grid')).toHaveAttribute('aria-busy', 'false');
 }
 
 /** Políčko veřejného kalendáře; den 0 = pondělí zobrazeného týdne. */
 export const slot = (page: Page, dayIndex: number, hour: number) =>
-  page.locator('.sk-cal-grid > div').nth(8 + (hour - 8) * 8 + 1 + dayIndex);
+  page.locator(`.sk-cal-grid [data-day="${dayIndex}"][data-hour="${hour}"]`);
 
 /** Políčko kalendáře ve správě rezervací. */
 export const adminSlot = (page: Page, dayIndex: number, hour: number) =>
-  page.locator('.sk-admin-cal-grid > div').nth(8 + (hour - 8) * 8 + 1 + dayIndex);
+  page.locator(`.sk-admin-cal-grid [data-day="${dayIndex}"][data-hour="${hour}"]`);
 
 export const formField = (page: Page, label: string) =>
   page.locator('.skp-field').filter({ hasText: label }).locator('input, textarea');
@@ -342,6 +346,7 @@ export async function openManagement(page: Page, activity: 'tenis' | 'gym' = 'te
     .map((u) => page.waitForResponse((r) => r.url().includes(u)));
   await page.locator('.sk-subnav').getByText('Správa', { exact: true }).click();
   await Promise.all(loaded);
+  await expect(page.locator('.sk-admin-cal-grid')).toHaveAttribute('aria-busy', 'false');
 }
 
 /** Otevře /admin s platným přihlášením. */

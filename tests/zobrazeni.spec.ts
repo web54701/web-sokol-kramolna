@@ -22,7 +22,6 @@ const toForm = async (page: Page, activity: 'tenis' | 'gym' = 'tenis') => {
   await slot(page, CT, 14).click();
   await next(page).click();
 };
-const token = 'neznamy';
 
 async function problemsOf(page: Page, screen: Screen): Promise<string[]> {
   await page.evaluate(() => document.fonts.ready);
@@ -73,8 +72,18 @@ const SCREENS: Screen[] = [
       await expect(page.getByRole('heading', { name: 'Rezervace přijata' })).toBeVisible();
     },
   },
-  { name: 'Stránka z e-mailu: potvrzení', open: ({ page }) => page.goto(`/api/reservations/confirm?token=${token}`) },
-  { name: 'Stránka z e-mailu: zrušení', open: ({ page }) => page.goto(`/api/reservations/cancel?token=${token}`) },
+  { name: 'Rezervace mimo sezónu', open: async ({ page, db }) => { await db.setSeason('tenis', '07-01', '07-02'); await openReservation(page); await expect(page.locator('.skp-cal-season')).toBeVisible(); } },
+  ...(['confirm', 'cancel'] as const).flatMap((action): Screen[] => {
+    const name = `Stránka z e-mailu: ${action === 'confirm' ? 'potvrzení' : 'zrušení'}`;
+    return [
+      { name, open: async ({ page, db }) => {
+        const { cancel_token } = await db.addReservation({ name: 'Marie-Magdaléna Dlouhopříjmenná Novotná' });
+        await page.goto(`/api/reservations/${action}?token=${cancel_token}`);
+        await expect(page.getByRole('button')).toBeVisible();
+      } },
+      { name: `${name}, neznámý odkaz`, open: ({ page }) => page.goto(`/api/reservations/${action}?token=neznamy`) },
+    ];
+  }),
 
   // Správa rezervací
   { name: 'Správa rezervací: tenis', open: (ctx) => managed(ctx) },
@@ -143,10 +152,10 @@ const SCREENS: Screen[] = [
  * Každá závada má navíc vlastní test: až se opraví, ohlásí se a řádek odsud zmizí.
  */
 type Defect = { widths: number[]; screens: RegExp; problems: RegExp; text: string };
-const SUMMARY = 'Souhrn rezervace|Kurt 1 · antuka|Posilovna · vstup|Datum|Čt|31\\. 12\\.|Čas|14:00 – 15:00|Délka|1|hodina|Míst|Sazba|100 Kč / h|Jednorázový vstup|Celkem|100|Kč|Pokračovat';
+const SUMMARY = 'Souhrn rezervace|Kurt 1 · antuka|Posilovna · vstup|Datum|Čt|31\\. 12\\.|Čas|14:00 – 15:00|Délka|1|hodina|Míst|Sazba|100 Kč / h|Jednorázový vstup|Celkem|100|Kč|Pokračovat|Zatím nemáte vybraný termín\\.|Klikněte na volné hodiny v kalendáři\\.';
 const DEFECTS: Defect[] = [
   { widths: [768], screens: /^(Hlavička správce|Správa rezervací: .*)$/, problems: /^překryv: O nás × Správce$/, text: 'Štítek „Správce“ zakrývá „O nás“.' },
-  { widths: [768], screens: /^Rezervace (tenis|posilovna), krok 1$/, problems: new RegExp(`^(přetéká: stránka má 1100 .*|mimo: Pokračovat|oříznuto: (${SUMMARY}))$`), text: 'Stránka je široká 1100 bodů, souhrn a „Pokračovat“ jsou mimo obrazovku.' },
+  { widths: [768], screens: /^Rezervace ((tenis|posilovna), krok 1|mimo sezónu)$/, problems: new RegExp(`^(přetéká: stránka má 1100 .*|mimo: Pokračovat|oříznuto: (${SUMMARY}))$`), text: 'Stránka je široká 1100 bodů, souhrn a „Pokračovat“ jsou mimo obrazovku.' },
   { widths: [768], screens: /^Rezervace, krok 2/, problems: new RegExp(`^(přetéká: stránka má (876|892) .*|mimo: Pokračovat|oříznuto: (${SUMMARY}|Vyplňte prosím všechna povinná pole\\.))$`), text: 'Stránka je široká 876 bodů, souhrn a „Pokračovat“ jsou uříznuté.' },
   { widths: [768], screens: /^Provozní řád \(okno\)$/, problems: /^přetéká: stránka má (876|892) /, text: 'Pod oknem provozního řádu přetéká stránka kroku 2.' },
   { widths: [390], screens: /^Správa: detail rezervace$/, problems: /^mimo: Upravit e-mail$/, text: 'Dlouhý e-mail odsune tlačítko „Upravit e-mail“ mimo okno.' },

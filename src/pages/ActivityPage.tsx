@@ -3,10 +3,12 @@ import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { ReservationFlow } from '../features/reservation/ReservationFlow';
 import { AdminView } from '../features/reservation/AdminView';
+import { useSettings } from '../features/reservation/useSettings';
+import { seasonLabel } from '../shared/reservation-rules';
 import { useZoneAll, useSingletonObject, visibilityClass, type ZoneObject } from '../content/hooks';
 import { useEdit } from '../content/edit-context';
 import { EditableText, RowActions, AddRowSlot } from '../content/editable';
-import type { PageheadData, ActivityMetaData, StatData, RuleData, HoursRowData, PriceRowData } from '../content/types';
+import type { PageheadData, ActivityMetaData, StatData, RuleData, PriceRowData } from '../content/types';
 import type { Route, ActivityMode } from '../types';
 
 type Props = {
@@ -76,10 +78,10 @@ function ActivityOverview({ mode, meta, saveMeta, onReserve }: SectionProps) {
   const edit = useEdit();
   const allStats = useZoneAll<StatData>(`${mode}.stats`);
   const allRules = useZoneAll<RuleData>(`${mode}.rules`);
-  const allHours = useZoneAll<HoursRowData>(`${mode}.hours`);
+  const { settings } = useSettings(mode);
   const stats = edit.enabled ? allStats : allStats.filter((s) => !s.hidden);
   const rules = edit.enabled ? allRules : allRules.filter((r) => !r.hidden);
-  const hours = edit.enabled ? allHours : allHours.filter((h) => !h.hidden);
+  const season = seasonLabel(settings);
 
   return (
     <div className="skp-scroll">
@@ -132,21 +134,10 @@ function ActivityOverview({ mode, meta, saveMeta, onReserve }: SectionProps) {
           </section>
           <section className="sk-panel sk-hours">
             <h3>Otevírací doba</h3>
-            {hours.map((h) => (
-              <div key={h.id} className={'row sk-ed-row' + visibilityClass(h.visibility) + (h.hidden ? ' sk-ed-hidden' : '')}>
-                <EditableText as="span" className="d" value={h.data.days} onSave={(t) => void edit.patchData(h.id, { ...h.data, days: t })} />
-                <EditableText as="span" value={h.data.time} onSave={(t) => void edit.patchData(h.id, { ...h.data, time: t })} />
-                <RowActions
-                  hidden={h.hidden}
-                  onToggleHidden={() => void edit.setHidden(h.id, !h.hidden)}
-                  onDelete={() => { if (window.confirm('Opravdu smazat řádek otevírací doby?')) void edit.remove(h.id); }}
-                />
-              </div>
-            ))}
-            <AddRowSlot
-              label="Přidat řádek"
-              onClick={() => void edit.createInZone(`${mode}.hours`, 'hours_row', { days: '', time: '' })}
-            />
+            {season && <div className="row"><span className="d">Sezóna</span><span>{season}</span></div>}
+            <div className="row"><span className="d">Pondělí – Pátek</span><span>{settings.weekday_from}:00 – {settings.weekday_to}:00</span></div>
+            <div className="row"><span className="d">Sobota – Neděle</span><span>{settings.weekend_from}:00 – {settings.weekend_to}:00</span></div>
+            {edit.enabled && <p className="note">Sezónu a otevírací dobu mění správce rezervací: záložka Správa → ozubené kolo.</p>}
             <EditableText as="p" multiline className="note" value={meta.hoursNote} onSave={(t) => saveMeta({ hoursNote: t })} />
           </section>
         </div>
