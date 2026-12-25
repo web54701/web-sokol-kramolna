@@ -27,6 +27,7 @@ base('A35 neplatný přístup: správci odejde „expiroval“ s chybou', async 
   expect(alert.subject).toBe('Sokol Kramolna: Gmail token expiroval');
   expect(alert.text).toContain('invalid_grant');
   expect(alert.text).toContain('GMAIL.md');
+  for (const key of ['test-client', 'test-secret', 'test-refresh']) expect(alert.text).not.toContain(key);
 });
 
 base('A35 spouští se 1. den v měsíci v 9:00 UTC', () => {

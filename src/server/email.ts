@@ -75,6 +75,28 @@ function formatDate(dateStr: string): string {
   return `${parseInt(day)}. ${parseInt(month)}. ${year}`;
 }
 
+/**
+ * Chyba poštovní služby pro záznam a upozornění: stav, kód a popis (např. „invalid_grant – Bad Request“).
+ * Celou odpověď nepřebíráme a z popisu vyřadíme `secrets`, aby se do záznamu nikdy nedostal klíč.
+ */
+export async function serviceError(service: string, res: Response, secrets: string[]): Promise<Error> {
+  let detail = '';
+  try {
+    // Google OAuth: { error, error_description }, Gmail API: { error: { status, message } }, Resend: { name, message }
+    const body = JSON.parse(await res.text()) as Record<string, unknown>;
+    const o = (typeof body.error === 'object' && body.error !== null ? body.error : body) as Record<string, unknown>;
+    detail = [o.status ?? o.error ?? o.name, o.error_description ?? o.message]
+      .filter((part) => typeof part === 'string').join(' – ');
+  } catch {
+    // Odpověď není JSON: stačí stav.
+  }
+  for (const secret of secrets) {
+    if (!secret) continue;
+    detail = detail.replaceAll(secret, '[klíč]').replaceAll(encodeURIComponent(secret), '[klíč]');
+  }
+  return new Error(`${service} HTTP ${res.status}${detail && `: ${detail.slice(0, 300)}`}`);
+}
+
 export async function sendAlert(env: AlertEnv, subject: string, message: string): Promise<void> {
   const res = await fetch(mailUrl(env, 'https://api.resend.com/emails'), {
     method: 'POST',
@@ -89,10 +111,10 @@ export async function sendAlert(env: AlertEnv, subject: string, message: string)
       text: message,
     }),
   });
-  if (!res.ok) throw new Error(`Resend API ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw await serviceError('Resend', res, [env.RESEND_API_KEY]);
 }
 
-async function getGmailAccessToken(env: GmailEnv): Promise<string> {
+export async function getGmailAccessToken(env: GmailEnv): Promise<string> {
   const tokenRes = await fetch(mailUrl(env, 'https://oauth2.googleapis.com/token'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -103,7 +125,9 @@ async function getGmailAccessToken(env: GmailEnv): Promise<string> {
       refresh_token: env.GMAIL_REFRESH_TOKEN,
     }),
   });
-  if (!tokenRes.ok) throw new Error(`Token exchange failed: ${await tokenRes.text()}`);
+  if (!tokenRes.ok) {
+    throw await serviceError('Google OAuth', tokenRes, [env.GMAIL_CLIENT_ID, env.GMAIL_CLIENT_SECRET, env.GMAIL_REFRESH_TOKEN]);
+  }
   const { access_token } = await tokenRes.json<{ access_token: string }>();
   return access_token;
 }
@@ -117,7 +141,7 @@ async function sendGmailRaw(env: MailBaseEnv, access_token: string, mime: string
     },
     body: JSON.stringify({ raw: toBase64url(mime) }),
   });
-  if (!sendRes.ok) throw new Error(`Gmail API failed: ${await sendRes.text()}`);
+  if (!sendRes.ok) throw await serviceError('Gmail API', sendRes, [access_token]);
 }
 
 type EmailTemplate = { subject: string; body: string };

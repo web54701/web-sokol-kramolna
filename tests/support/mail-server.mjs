@@ -32,7 +32,8 @@ export function startMailServer(host, port) {
 
     const failed = failing.includes(service);
     requests.push({ service, failed, authorization: req.headers.authorization ?? null, body });
-    if (failed) return send(400, { error: 'invalid_grant' });
+    // Služba v popisu chyby zopakuje celý požadavek i s klíči; do upozornění se dostat nesmí.
+    if (failed) return send(400, { error: 'invalid_grant', error_description: `Bad Request ${req.headers.authorization ?? ''} ${body.slice(0, 200)}` });
     return send(200, service === 'oauth' ? { access_token: 'testovaci-pristup' } : { id: 'test' });
   });
 

@@ -243,7 +243,10 @@ test.describe('A04 E-maily', () => {
       const [alert] = await mail.alerts();
       expect(alert).toMatchObject({ to: 'upozorneni@test.invalid', subject: 'Sokol Kramolna: selhalo odesílání e-mailu' });
       expect(alert.text).toContain('Jana Testová (jana@test.invalid)');
-      expect(alert.text).toContain('invalid_grant');
+      expect(alert.text).toContain('HTTP 400: invalid_grant – Bad Request');
+      // Náhradní služba v chybě opakuje celý požadavek; klíče z něj se nesmí dostat dál.
+      expect(alert.text).toContain('[klíč]');
+      for (const key of ['test-client', 'test-secret', 'test-refresh', 'testovaci-pristup']) expect(alert.text).not.toContain(key);
       await expect.poll(async () => (await db.reservations())[0].confirmed_at).not.toBeNull();
     });
   }
