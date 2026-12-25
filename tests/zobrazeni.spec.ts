@@ -139,6 +139,7 @@ const SCREENS: Screen[] = [
 
 /**
  * Známé závady zobrazení. Hlavní test vynechá jen přesně popsané problémy, takže nová chyba na téže obrazovce neprojde.
+ * Dvě šířky = Windows|Linux (GitHub Actions): pole formulářů mají systémové písmo, a tím i jinou šířku.
  * Každá závada má navíc vlastní test: až se opraví, ohlásí se a řádek odsud zmizí.
  */
 type Defect = { widths: number[]; screens: RegExp; problems: RegExp; text: string };
@@ -146,20 +147,20 @@ const SUMMARY = 'Souhrn rezervace|Kurt 1 · antuka|Posilovna · vstup|Datum|Čt|
 const DEFECTS: Defect[] = [
   { widths: [768], screens: /^(Hlavička správce|Správa rezervací: .*)$/, problems: /^překryv: O nás × Správce$/, text: 'Štítek „Správce“ zakrývá „O nás“.' },
   { widths: [768], screens: /^Rezervace (tenis|posilovna), krok 1$/, problems: new RegExp(`^(přetéká: stránka má 1100 .*|mimo: Pokračovat|oříznuto: (${SUMMARY}))$`), text: 'Stránka je široká 1100 bodů, souhrn a „Pokračovat“ jsou mimo obrazovku.' },
-  { widths: [768], screens: /^Rezervace, krok 2/, problems: new RegExp(`^(přetéká: stránka má 876 .*|mimo: Pokračovat|oříznuto: (${SUMMARY}))$`), text: 'Stránka je široká 876 bodů, souhrn a „Pokračovat“ jsou uříznuté.' },
-  { widths: [768], screens: /^Provozní řád \(okno\)$/, problems: /^přetéká: stránka má 876 /, text: 'Pod oknem provozního řádu přetéká stránka kroku 2.' },
+  { widths: [768], screens: /^Rezervace, krok 2/, problems: new RegExp(`^(přetéká: stránka má (876|892) .*|mimo: Pokračovat|oříznuto: (${SUMMARY}|Vyplňte prosím všechna povinná pole\\.))$`), text: 'Stránka je široká 876 bodů, souhrn a „Pokračovat“ jsou uříznuté.' },
+  { widths: [768], screens: /^Provozní řád \(okno\)$/, problems: /^přetéká: stránka má (876|892) /, text: 'Pod oknem provozního řádu přetéká stránka kroku 2.' },
   { widths: [390], screens: /^Správa: detail rezervace$/, problems: /^mimo: Upravit e-mail$/, text: 'Dlouhý e-mail odsune tlačítko „Upravit e-mail“ mimo okno.' },
   { widths: [768, 1440], screens: /^Správa: detail rezervace$/, problems: /^vyčnívá: Upravit e-mail$/, text: 'Dlouhý e-mail vysune tlačítko „Upravit e-mail“ z rámečku.' },
   { widths: [390, 768], screens: /^Administrace: živá editace/, problems: /^popisek: .*(Desktop|Mobil|Tenis|Posilovna|Formulářové zobrazení)$/, text: 'Popisky tlačítek lišty vytékají z rámečků.' },
   { widths: [1440], screens: /^Administrace: živá editace rezervace$/, problems: /^popisek: .*(Desktop|Mobil|Tenis|Posilovna|Formulářové zobrazení)$/, text: 'Popisky tlačítek lišty vytékají z rámečků.' },
-  { widths: [390], screens: /^Administrace: živá editace rezervace$/, problems: /^(přetéká: stránka má 548 .*|mimo: .*Formulářové zobrazení|oříznuto: (Panelem dole.*|.*Formulářové zobrazení))$/, text: 'Stránka je široká 548 bodů, „Formulářové zobrazení“ je mimo obrazovku.' },
+  { widths: [390], screens: /^Administrace: živá editace rezervace$/, problems: /^(přetéká: stránka má (548|549) .*|mimo: .*Formulářové zobrazení|oříznuto: (Panelem dole.*|.*Formulářové zobrazení))$/, text: 'Stránka je široká 548 bodů, „Formulářové zobrazení“ je mimo obrazovku.' },
   { widths: [390], screens: /^Administrace: živá editace rezervace$/, problems: /^plátno /, text: 'Plátno je vysoké jen 150 bodů, panel kroků se do něj nevejde a obsah zakrývá.' },
   { widths: [768], screens: /^Administrace: živá editace rezervace$/, problems: /^plátno zakryto: Pokračovat$/, text: 'Panel kroků zakrývá „Pokračovat“ i na konci stránky.' },
   { widths: [768], screens: /^Administrace: živá editace rezervace$/, problems: /^vyčnívá: .*Formulářové zobrazení$/, text: '„Formulářové zobrazení“ vyčnívá z lišty.' },
   { widths: [390], screens: /^Administrace: (?!přihlášení|okno|Náhled)/, problems: /^oříznuto: Správa webu · Sokol Kramolna$/, text: 'Nadpis v horní liště je uříznutý.' },
   { widths: [390], screens: /^Administrace: okno úpravy s obrázkem$/, problems: /^vyčnívá: Vybrat…$/, text: 'Tlačítko „Vybrat…“ vyčnívá za ostatní pole.' },
   { widths: [390, 768, 1440], screens: /^Administrace: okno kontaktních údajů$/, problems: /^vyčnívá: (Po – Pá|So – Ne|8:00 – 21:00|9:00 – 20:00|Řádek platí pro víkend.*|🗑)$/, text: 'Řádky provozní doby přesahují okno, „Víkend“ a mazání nejsou vidět.' },
-  { widths: [768], screens: /^Administrace: Uživatelé$/, problems: /^(přetéká: stránka má 979 .*|mimo: (Heslo \(min\. 8 znaků\)|Přidat)|oříznuto: Přidat)$/, text: 'Stránka je široká 979 bodů, heslo a „Přidat“ jsou mimo kartu.' },
+  { widths: [768], screens: /^Administrace: Uživatelé$/, problems: /^(přetéká: stránka má (979|1003) .*|mimo: (Heslo \(min\. 8 znaků\)|Přidat)|oříznuto: Přidat)$/, text: 'Stránka je široká 979 bodů, heslo a „Přidat“ jsou mimo kartu.' },
   { widths: [390], screens: /^Administrace: Náhled$/, problems: /^popisek: .*(Desktop|Mobil|Obnovit|Zavřít náhled)$/, text: 'Popisky tlačítek náhledu vytékají z rámečků.' },
 ];
 
