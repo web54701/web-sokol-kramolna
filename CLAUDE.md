@@ -88,7 +88,7 @@ TypeScript is split into three configs: `tsconfig.app.json` (frontend), `tsconfi
 as done only after the whole suite (`npm test`), `npm run lint` and `npm run build` pass.** If something
 could not be run, say so instead of reporting it as done.
 
-- Tests live in [tests/](tests/) and are named after actions `A01`–`A35` from `docs/soupis-webu.md`.
+- Tests live in [tests/](tests/) and are named after actions `A01`–`A36` from `docs/soupis-webu.md`.
   [docs/pokryti-testy.md](docs/pokryti-testy.md) maps actions to tests — update it when tests change.
 - Tests assert the *correct* behaviour, not the current one. Never weaken or skip a test to make it pass.
 - A known bug is written as a normal test that calls `knownDefect('popis')` right before the failing

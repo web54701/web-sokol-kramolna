@@ -111,7 +111,7 @@ Opravené jsou přeškrtnuté, čísla zůstávají. Ostatní drží test označ
 
 ### Správa rezervací
 
-7. Po obnovení stránky zůstane otevřený obsah Správy bez záložky a štítku.
+7. Po obnovení stránky zůstane otevřený obsah Správy bez záložky a štítku. Neopraveno: souvisí s dočasným vstupem, který krok 04 podle zadání nemění; vyřeší krok 05.
 8. ~~Nepovedené načtení vypadá jako prázdný týden.~~ Opraveno.
 9. ~~Nepovedené potvrzení správce nijak neupozorní.~~ Opraveno.
 10. ~~Úprava uloží neplatný e-mail.~~ Opraveno.

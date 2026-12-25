@@ -20,18 +20,36 @@ jak poběží na Pages (Functions + `_routes.json`), takže odhalí rozdíly pro
 
 ```bash
 npm run db:migrate:local   # migrace do lokální DB
-npm run db:migrate         # migrace do produkční DB
 
 # Přímý přístup k datům:
 npx wrangler d1 execute sokol-kramolna-db --remote --command "SELECT * FROM reservations"
 npx wrangler d1 execute sokol-kramolna-db --local  --command "SELECT * FROM reservations"
 
+# Migrace 0010 a 0011 do produkční DB (s příponou :local do lokální):
+npm run db:migrate:0010
+npm run db:migrate:0011
+
 # Preview (dřívější staging) databáze:
-npx wrangler d1 execute sokol-kramolna-db-staging --env preview --remote --file=migrations/0009_revision_actions.sql
+npx wrangler d1 execute sokol-kramolna-db-staging --env preview --remote --file=migrations/0011_reservation_texts.sql
 ```
 
 SQL s diakritikou posílej vždy přes `--file=`, ne přes `--command` (rozbila by se
 znaková sada).
+
+Skripty `db:migrate` až `db:migrate:0009` bez přípony nemají `--remote`, takže zapisují také
+jen do lokální DB. Pro produkci je potřeba `wrangler d1 execute … --remote --file=…`.
+
+### Před spuštěním ostrého webu
+
+1. Zálohovat produkční DB: `npx wrangler d1 export sokol-kramolna-db --remote --output=<soubor mimo repozitář>`
+   (obsahuje osobní údaje).
+2. Ještě před nasazením kódu spustit `db:migrate:0010` a pak `db:migrate:0011`. 0010 lze spustit jen jednou,
+   0011 opakovaně. Totéž pro preview databázi, viz příkaz výše.
+3. V administraci (E-maily, Rezervace — texty) zkontrolovat češtinu a lhůtu 60 minut. Texty, které správce
+   dříve upravil, migrace nepřepisuje.
+4. Ve Správě pod ozubeným kolem zkontrolovat sezónu a otevírací dobu tenisu i posilovny.
+5. Projít nepotvrzené rezervace: starší než 60 minut po nasazení přestanou držet termín.
+6. Dokončit krok 05: do správy rezervací se zatím dostane kdokoli bez hesla.
 
 ## Deploy
 
