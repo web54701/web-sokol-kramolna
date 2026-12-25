@@ -14,8 +14,19 @@ npm run preview   # Build, then serve via `wrangler pages dev` (real Pages behav
 npm run deploy:cron  # Deploy the standalone cron Worker
 ```
 
-Deploying the site itself is `git push` — Cloudflare
-Pages builds from Git (`main` = production, other branches = preview).
+## Deployment
+
+Every push runs [.github/workflows/kontrola-a-nasazeni.yml](.github/workflows/kontrola-a-nasazeni.yml):
+lint, build and the whole test suite (4 parallel shards, made-up keys only). Only if all of it passes does
+the `nasazeni` job deploy the checked `dist` to Cloudflare Pages via `wrangler pages deploy`
+(`main` = production, other branches = preview at `<branch>.web-sokol-kramolna.pages.dev`).
+
+- Cloudflare's own automatic Git deployments are switched off for production and preview and must stay off —
+  they do not wait for tests. Never deploy the site with `wrangler pages deploy` by hand.
+- The job needs the GitHub secrets `CLOUDFLARE_API_TOKEN` (permission Cloudflare Pages: Edit only) and
+  `CLOUDFLARE_ACCOUNT_ID`. A run whose commit is no longer the branch head does not deploy.
+- On failure the Playwright report with screenshots is attached to the run (`zprava-playwright-N`).
+- The cron Worker is separate: `npm run deploy:cron`, by hand.
 
 Commit messages are written in Czech, as is all user-facing copy.
 
