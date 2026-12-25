@@ -29,8 +29,8 @@ FROM (VALUES
   ('gym',   23, '[18,19]',    1, 'Lucie Smyšlená',    '06', 'prevod',  200)
 );
 
-INSERT INTO blocked_slots (activity, type, dow, date, hours, note, note_public, created_at)
-VALUES ('tenis', 'recurring', 3, NULL, '[8,9]', 'Ukázka: údržba kurtu', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+INSERT INTO blocked_slots (activity, type, dow, date, hours, note, note_public)
+VALUES ('tenis', 'recurring', 3, NULL, '[8,9]', 'Ukázka: údržba kurtu', 1);
 
 -- Tenis dočasně celoročně, aby šlo předvádět i v zimě. Zpět na 1. 4. – 31. 10.: viz docs/scenar-predvedeni.md.
 UPDATE settings SET season_from = NULL, season_to = NULL WHERE activity = 'tenis';
