@@ -15,7 +15,10 @@ function formatDate(iso: string | null): string {
   return `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}`;
 }
 
-export function UsersScreen({ currentUser }: { currentUser: AdminUser }) {
+export function UsersScreen({ currentUser, onOwnPasswordChanged }: {
+  currentUser: AdminUser;
+  onOwnPasswordChanged: () => void;
+}) {
   const [users, setUsers] = useState<UserRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,12 +40,12 @@ export function UsersScreen({ currentUser }: { currentUser: AdminUser }) {
 
   useEffect(() => { reload(); }, [reload]);
 
-  const run = async (fn: () => Promise<unknown>) => {
+  const run = async (fn: () => Promise<unknown>, done = reload) => {
     setBusy(true);
     setError(null);
     try {
       await fn();
-      reload();
+      done();
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Akce se nezdařila.');
@@ -61,7 +64,9 @@ export function UsersScreen({ currentUser }: { currentUser: AdminUser }) {
   };
 
   const changePassword = async (id: number) => {
-    const ok = await run(() => apiSend('PATCH', `/api/admin/users/${id}`, { password: pwValue }));
+    const ok = await run(() => apiSend('PATCH', `/api/admin/users/${id}`, { password: pwValue }),
+      // Server po změně hesla uživatele všude odhlásí — u vlastního účtu tedy i tady.
+      id === currentUser.id ? onOwnPasswordChanged : reload);
     if (ok) { setPwUserId(null); setPwValue(''); }
   };
 

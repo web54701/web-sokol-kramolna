@@ -1,5 +1,5 @@
 import {
-  test, expect, knownDefect, holdWeek, openPage, openReservation, slot, next, formField, fillContact, toReview, reservation, minutesAgo,
+  test, expect, holdWeek, openPage, openReservation, slot, next, formField, fillContact, toReview, reservation, minutesAgo,
   day, iso, dm, dmy, dow, ST, CT, PA, SO,
 } from './support/fixtures.ts';
 import type { Page } from '@playwright/test';
@@ -105,7 +105,6 @@ test.describe('A03 Výběr termínu', () => {
     await (await reloaded).finished();
     await expect(slot(page, CT, 14)).toHaveClass(/busy/);
     await release();
-    knownDefect('Kalendář nehlídá pořadí odpovědí: při rychlém listování ukáže obsazený termín jako volný.');
     await expect(slot(page, CT, 14)).toHaveClass(/busy/, { timeout: 1500 });
   });
 

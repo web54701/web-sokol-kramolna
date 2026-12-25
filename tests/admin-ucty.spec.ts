@@ -1,4 +1,4 @@
-import { test, expect, knownDefect, ADMIN, openAdmin, type Db } from './support/fixtures.ts';
+import { test, expect, ADMIN, openAdmin, type Db } from './support/fixtures.ts';
 import type { APIRequestContext, Page } from '@playwright/test';
 
 const login = (api: APIRequestContext, email: string, password: string) =>
@@ -167,8 +167,8 @@ test.describe('A33 Změna hesla', () => {
     await account(page, ADMIN.email).getByRole('button', { name: 'Uložit' }).click();
     expect((await changed).status()).toBe(200);
     expect((await login(api, ADMIN.email, 'vlastni-nove-heslo')).status()).toBe(200);
-    knownDefect('Po změně vlastního hesla zůstane administrace otevřená a hlásí jen „Unauthorized“.');
     await expect(page.getByRole('button', { name: 'Přihlásit se' })).toBeVisible({ timeout: 2000 });
+    await expect(page.getByRole('status')).toHaveText('Heslo je změněné. Přihlaste se novým heslem.');
   });
 });
 

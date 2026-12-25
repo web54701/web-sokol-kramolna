@@ -57,7 +57,7 @@ function sectionKey(s: CmsSection): string {
   return s.kind;
 }
 
-export function AdminLayout({ user, onLogout }: { user: AdminUser; onLogout: () => void }) {
+export function AdminLayout({ user, onLogout }: { user: AdminUser; onLogout: (notice?: string) => void }) {
   const [section, setSection] = useState<CmsSection>({ kind: 'live', page: 'home' });
   // Režim editace stránek: primárně živě, formulář je alternativa (drží se při přepínání stránek)
   const [pageMode, setPageMode] = useState<'live' | 'page'>('live');
@@ -177,7 +177,9 @@ export function AdminLayout({ user, onLogout }: { user: AdminUser; onLogout: () 
               }
             />
           )}
-          {section.kind === 'users' && <UsersScreen currentUser={user} />}
+          {section.kind === 'users' && (
+            <UsersScreen currentUser={user} onOwnPasswordChanged={() => onLogout('Heslo je změněné. Přihlaste se novým heslem.')} />
+          )}
           {section.kind === 'media' && <MediaLibrary />}
           {section.kind === 'history' && <HistoryScreen />}
         </main>

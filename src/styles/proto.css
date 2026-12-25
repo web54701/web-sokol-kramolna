@@ -946,6 +946,11 @@ textarea.skp-input { height: 80px; padding-top: 11px; resize: none; }
 .sk-admin-td-phone { font-family: "JetBrains Mono", monospace; font-size: 13px; }
 .sk-admin-link { color: var(--sk-green-800); text-decoration: none; }
 .sk-admin-link:hover { text-decoration: underline; }
+.sk-admin-load-error {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  margin-bottom: 14px; padding: 10px 14px; border-radius: 8px;
+  border: 1px solid var(--sk-rust); color: var(--sk-rust-dark); font-size: 14px; font-weight: 600;
+}
 .sk-admin-empty { padding: 40px 0; text-align: center; color: var(--sk-mute); font-size: 15px; }
 .sk-admin-note {
   display: flex; align-items: center; gap: 6px;

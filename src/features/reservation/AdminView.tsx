@@ -98,6 +98,8 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
 
   // --- Rezervace ---
   const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [popup, setPopup] = useState<Reservation | null>(null);
   const [actionLoading, setActionLoading] = useState<'confirm' | 'delete' | 'patch' | null>(null);
   const [editHours, setEditHours] = useState<number[] | null>(null);
@@ -151,30 +153,46 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
   useEffect(() => {
     const from = toISODate(week[0]);
     const to = toISODate(week[6]);
+    // Odpověď na dřívější dotaz (rychlé listování) už nesmí přepsat zobrazený týden.
+    let current = true;
     fetch(`/api/reservations/admin?activity=${mode}&from=${from}&to=${to}`)
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then((data: unknown) => setReservations(data as Reservation[]))
-      .catch(() => setReservations([]));
-  }, [week, mode]);
+      .then((data: unknown) => {
+        if (!current) return;
+        setReservations(data as Reservation[]);
+        setLoadError(false);
+      })
+      .catch(() => {
+        if (!current) return;
+        setReservations([]);
+        setLoadError(true);
+      });
+    return () => { current = false; };
+  }, [week, mode, reloadKey]);
 
   // Načíst blokování
   useEffect(() => {
+    let current = true;
     fetch(`/api/blocked?activity=${mode}`)
       .then(r => r.json())
-      .then((data: unknown) => setBlockedSlots(data as BlockedSlot[]))
-      .catch(() => setBlockedSlots([]));
+      .then((data: unknown) => { if (current) setBlockedSlots(data as BlockedSlot[]); })
+      .catch(() => { if (current) setBlockedSlots([]); });
+    return () => { current = false; };
   }, [mode]);
 
   async function toggleEmailVerification() {
     const newValue = !emailVerification;
     setSettingsSaving(true);
     try {
-      await fetch(`/api/settings?activity=${mode}`, {
+      const res = await fetch(`/api/settings?activity=${mode}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email_verification: newValue }),
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       update({ email_verification: newValue });
+    } catch {
+      alert('Nastavení se nepodařilo uložit.');
     } finally {
       setSettingsSaving(false);
     }
@@ -604,6 +622,13 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
           </div>
         </div>
 
+        {loadError && (
+          <div className="sk-admin-load-error" role="alert">
+            <span>Rezervace se nepodařilo načíst. Kalendář je teď neúplný.</span>
+            <button className="sk-cal-pill" onClick={() => setReloadKey(k => k + 1)}>Zkusit znovu</button>
+          </div>
+        )}
+
         {/* ---- Kalendář ---- */}
         <div className="sk-admin-cal-wrap" ref={calScrollRef}>
           <div className="sk-admin-cal-grid" aria-busy={!ready} style={{
@@ -692,7 +717,7 @@ export function AdminView({ mode }: { mode: ReservationModeKey }) {
 
         {/* ---- Tabulka rezervací ---- */}
         <h4 className="sk-admin-section-head">Seznam rezervací</h4>
-        {reservations.length === 0 ? (
+        {loadError ? null : reservations.length === 0 ? (
           <div className="sk-admin-empty">Žádné rezervace v tomto týdnu.</div>
         ) : (
           <div className="sk-admin-table-wrap">

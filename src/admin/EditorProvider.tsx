@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { apiGet, apiSend } from './api';
+import { ApiError, apiGet, apiSend } from './api';
 import { ContentContext } from '../content/hooks';
 import { EditContext, type EditApi } from '../content/edit-context';
 import { DEFAULT_CONTENT } from '../content/default-content.mjs';
@@ -33,6 +33,7 @@ export function EditorProvider({ children, chromeEditable = false }: {
   chromeEditable?: boolean;
 }) {
   const [objects, setObjects] = useState<ContentObject[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,20 +43,39 @@ export function EditorProvider({ children, chromeEditable = false }: {
     return () => { cancelled = true; };
   }, []);
 
+  /**
+   * Odešle změnu. Když ji server nepřijme, vrátí `undo` náhled do původního stavu a chyba
+   * se ukáže nad stránkou; dál se vyhodí, aby ji viděl i dialog, ze kterého změna přišla.
+   */
+  const save = async <R,>(send: () => Promise<R>, undo?: (o: ContentObject) => ContentObject): Promise<R> => {
+    try {
+      const result = await send();
+      setError(null);
+      return result;
+    } catch (err) {
+      if (undo) setObjects((prev) => prev?.map(undo) ?? prev);
+      setError(err instanceof ApiError && err.status === 401
+        ? 'Změna se neuložila, přihlášení vypršelo. Přihlaste se znovu.'
+        : `Změna se neuložila. ${err instanceof ApiError ? err.message : 'Zkontrolujte připojení a zkuste to znovu.'}`);
+      throw err;
+    }
+  };
+
   const patchData = async (id: number, data: Record<string, unknown>) => {
     const obj = objects?.find((o) => o.id === id);
     if (!obj) return;
     // Optimistická aktualizace HNED (před síťovým požadavkem) — náhled se překreslí
     // okamžitě se správnou hodnotou, nezávisle na časování po await (viz Firefox).
     setObjects((prev) => prev?.map((o) => (o.id === id ? { ...o, data } : o)) ?? prev);
+    const undo = (o: ContentObject) => (o.id === id && o.data === data ? { ...o, data: obj.data } : o);
     if (obj.id < 0) {
       // Fallback objekt — zhmotníme POSTem a převezmeme reálné id.
-      const res = await apiSend<{ id: number }>('POST', '/api/admin/content', {
+      const res = await save(() => apiSend<{ id: number }>('POST', '/api/admin/content', {
         zone: obj.zone, type: obj.type, data, sort: obj.sort,
-      });
+      }), undo);
       setObjects((prev) => prev?.map((o) => (o.id === id ? { ...o, id: res.id } : o)) ?? prev);
     } else {
-      await apiSend('PATCH', `/api/admin/content/${id}`, { data });
+      await save(() => apiSend('PATCH', `/api/admin/content/${id}`, { data }), undo);
     }
   };
 
@@ -63,24 +83,28 @@ export function EditorProvider({ children, chromeEditable = false }: {
     const obj = objects?.find((o) => o.id === id);
     if (!obj) return;
     setObjects((prev) => prev?.map((o) => (o.id === id ? { ...o, hidden } : o)) ?? prev);
+    const undo = (o: ContentObject) => (o.id === id ? { ...o, hidden: obj.hidden } : o);
     if (obj.id < 0) {
-      const res = await apiSend<{ id: number }>('POST', '/api/admin/content', {
-        zone: obj.zone, type: obj.type, data: obj.data, sort: obj.sort,
-      });
-      await apiSend('PATCH', `/api/admin/content/${res.id}`, { hidden });
+      const res = await save(async () => {
+        const created = await apiSend<{ id: number }>('POST', '/api/admin/content', {
+          zone: obj.zone, type: obj.type, data: obj.data, sort: obj.sort,
+        });
+        await apiSend('PATCH', `/api/admin/content/${created.id}`, { hidden });
+        return created;
+      }, undo);
       setObjects((prev) => prev?.map((o) => (o.id === id ? { ...o, id: res.id } : o)) ?? prev);
     } else {
-      await apiSend('PATCH', `/api/admin/content/${id}`, { hidden });
+      await save(() => apiSend('PATCH', `/api/admin/content/${id}`, { hidden }), undo);
     }
   };
 
   const remove = async (id: number) => {
-    if (id >= 0) await apiSend('DELETE', `/api/admin/content/${id}`);
+    if (id >= 0) await save(() => apiSend('DELETE', `/api/admin/content/${id}`));
     setObjects((prev) => prev?.filter((o) => o.id !== id) ?? prev);
   };
 
   const createInZone = async (zone: string, type: string, data: Record<string, unknown>) => {
-    const res = await apiSend<{ id: number }>('POST', '/api/admin/content', { zone, type, data });
+    const res = await save(() => apiSend<{ id: number }>('POST', '/api/admin/content', { zone, type, data }));
     const nextSort = Math.max(-1, ...(objects ?? []).filter((o) => o.zone === zone).map((o) => o.sort)) + 1;
     const created: ContentObject = {
       id: res.id, zone, type, sort: nextSort, hidden: false, visibility: 'all', data,
@@ -89,13 +113,15 @@ export function EditorProvider({ children, chromeEditable = false }: {
   };
 
   const reorder = async (zone: string, orderedIds: number[]) => {
+    const before = new Map(objects?.map((o) => [o.id, o.sort]));
     setObjects((prev) => prev?.map((o) =>
       o.zone === zone && orderedIds.includes(o.id) ? { ...o, sort: orderedIds.indexOf(o.id) } : o
     ) ?? prev);
     // Fallback objekty (id < 0) nejsou v DB — pořadí se drží jen lokálně,
     // stejně jako formulářový editor na neseedované DB nic nenabízí.
     if (orderedIds.every((id) => id >= 0)) {
-      await apiSend('PUT', '/api/admin/content/reorder', { zone, ids: orderedIds });
+      await save(() => apiSend('PUT', '/api/admin/content/reorder', { zone, ids: orderedIds }),
+        (o) => (o.zone === zone ? { ...o, sort: before.get(o.id) ?? o.sort } : o));
     }
   };
 
@@ -107,6 +133,12 @@ export function EditorProvider({ children, chromeEditable = false }: {
     <ContentContext.Provider value={objects}>
       <EditContext.Provider value={api}>
         {children}
+        {error && (
+          <div className="sk-ed-error" role="alert">
+            <span>{error}</span>
+            <button type="button" onClick={() => setError(null)}>Zavřít</button>
+          </div>
+        )}
       </EditContext.Provider>
     </ContentContext.Provider>
   );

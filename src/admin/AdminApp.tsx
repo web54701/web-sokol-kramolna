@@ -6,6 +6,7 @@ import './admin.css';
 
 export default function AdminApp() {
   const [user, setUser] = useState<AdminUser | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
@@ -20,8 +21,8 @@ export default function AdminApp() {
   }
 
   if (!user) {
-    return <LoginScreen onLogin={setUser} />;
+    return <LoginScreen notice={notice} onLogin={setUser} />;
   }
 
-  return <AdminLayout user={user} onLogout={() => setUser(null)} />;
+  return <AdminLayout user={user} onLogout={(text) => { setNotice(text ?? null); setUser(null); }} />;
 }

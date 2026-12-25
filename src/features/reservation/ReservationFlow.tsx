@@ -108,9 +108,12 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
   useEffect(() => {
     const from = toISODate(week[0]);
     const to = toISODate(week[6]);
+    // Odpověď na dřívější dotaz (rychlé listování) už nesmí přepsat zobrazený týden.
+    let current = true;
     fetch(`/api/reservations?activity=${mode}&from=${from}&to=${to}`)
       .then(r => r.json())
       .then((data: unknown) => {
+        if (!current) return;
         const map = new Map<string, number>();
         for (const r of data as ApiReservation[]) {
           for (const h of r.hours) {
@@ -121,14 +124,17 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
         setBusySlots(map);
       })
       .catch(() => { /* při chybě zobrazit vše jako volné */ });
+    return () => { current = false; };
   }, [week, mode, refreshKey]);
 
   // Načíst blokování
   useEffect(() => {
+    let current = true;
     fetch(`/api/blocked?activity=${mode}`)
       .then(r => r.json())
-      .then((data: unknown) => setBlockedSlots(data as BlockedSlot[]))
-      .catch(() => setBlockedSlots([]));
+      .then((data: unknown) => { if (current) setBlockedSlots(data as BlockedSlot[]); })
+      .catch(() => { if (current) setBlockedSlots([]); });
+    return () => { current = false; };
   }, [mode, refreshKey]);
 
   const rangeLabel = `${fmtDM(week[0])} – ${fmtDMY(week[6])}`;

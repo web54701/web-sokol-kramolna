@@ -126,7 +126,6 @@ test.describe('A11 Prohlížení rezervací', () => {
     await (await reloaded).finished();
     await expect(rows(page)).toContainText(['Příští týden']);
     await release();
-    knownDefect('Kalendář nehlídá pořadí odpovědí: při rychlém listování ukáže rezervace jiného týdne.');
     await expect(rows(page)).toContainText(['Příští týden'], { timeout: 1500 });
   });
 
@@ -146,8 +145,13 @@ test.describe('A11 Prohlížení rezervací', () => {
     await page.route('**/api/reservations/admin?*', (r) => r.fulfill({ status: 500, json: {} }));
     await openManagement(page);
     await expect(rows(page)).toHaveCount(0);
-    knownDefect('Při chybě načtení se ukáže „Žádné rezervace v tomto týdnu.“ stejně jako u prázdného týdne.');
     await expect.poll(() => errorShown(page, dialogs), { timeout: 1500 }).toBe(true);
+    // Po obnovení spojení stačí načtení zopakovat.
+    await expect(page.getByText('Žádné rezervace v tomto týdnu.')).toHaveCount(0);
+    await page.unroute('**/api/reservations/admin?*');
+    await page.getByRole('button', { name: 'Zkusit znovu' }).click();
+    await expect(rows(page)).toHaveCount(1);
+    await expect(page.getByRole('alert')).toHaveCount(0);
   });
 });
 
@@ -673,7 +677,8 @@ test.describe('A19 Ověřování e-mailem', () => {
     expect((await manager.patch('/api/settings', { data: { email_verification: false } })).status()).toBe(400);
   });
 
-  test('A19 když server změnu odmítne, přepínač zůstane, jak byl', async ({ page }) => {
+  test('A19 když server změnu odmítne, přepínač zůstane, jak byl, a správce se to dozví', async ({ page }) => {
+    const dialogs = alerts(page);
     await openManagement(page);
     await gear(page).click();
     await page.route('**/api/settings?*', (r) => r.fulfill({ status: 401, json: { error: 'Unauthorized' } }));
@@ -681,7 +686,7 @@ test.describe('A19 Ověřování e-mailem', () => {
     await popup(page).getByLabel('Vypnout ověřování e-mailem').click();
     await answered;
     await expect(popup(page).locator('.sk-admin-toggle')).toBeEnabled();
-    knownDefect('Přepínač se přepne, i když server změnu odmítl.');
     await expect(popup(page)).toContainText('Zákazník musí potvrdit', { timeout: 1500 });
+    expect(dialogs).toEqual(['Nastavení se nepodařilo uložit.']);
   });
 });

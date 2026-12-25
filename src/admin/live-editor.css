@@ -157,10 +157,12 @@
   display: flex;
   gap: 6px;
   opacity: 0;
+  /* Neviditelná lišta nesmí přijímat kliky — ležela by nad tlačítky sousední položky. */
+  pointer-events: none;
   transition: opacity 0.12s ease;
 }
 .sk-action-card:hover .sk-ed-toolbar,
-.sk-ed-row:hover .sk-ed-toolbar { opacity: 1; }
+.sk-ed-row:hover .sk-ed-toolbar { opacity: 1; pointer-events: auto; }
 .sk-ed-toolbar button {
   width: 30px;
   height: 30px;
@@ -331,6 +333,7 @@
 .sk-info-col:hover .sk-ed-toolbar-corner,
 .sk-info-col.sk-ed-hidden .sk-ed-toolbar-corner {
   opacity: 1;
+  pointer-events: auto;
 }
 .sk-ed-toolbar-corner button { width: 26px; height: 26px; }
 
@@ -474,6 +477,17 @@
   transform: translateX(-50%);
   z-index: 30;
 }
+.sk-nav .sk-ed-toolbar::before,
+.sk-footer-links .sk-ed-toolbar::before {
+  /* Přemostí mezeru mezi položkou a lištou, aby cestou k tlačítku nezmizela. */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8px;
+}
+.sk-nav .sk-ed-toolbar::before { bottom: 100%; }
+.sk-footer-links .sk-ed-toolbar::before { top: 100%; }
 .sk-nav .sk-ed-toolbar { top: calc(100% + 6px); }
 .sk-footer-links .sk-ed-toolbar { bottom: calc(100% + 6px); }
 .sk-nav .sk-ed-add-row,
@@ -499,7 +513,7 @@
   bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 60;
+  z-index: 510; /* nad otevřeným provozním řádem (500) */
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -552,6 +566,42 @@
 .sk-ed-resv-nav-hint {
   font-size: 10px;
   opacity: 0.6;
+}
+
+/* Pod provozním řádem nechat místo na panel kroků. */
+.sk-page .skp-modal-overlay { padding-bottom: 150px; }
+.sk-page .skp-modal { max-height: 100%; }
+
+/* Neuložená změna: hláška nad stránkou. */
+.sk-ed-error {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 520;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  max-width: 94vw;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--sk-rust-dark);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.35);
+}
+.sk-ed-error button {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 
 /* Náhled návratové stránky z e-mailu — jen text, celou stránku skládá server. */

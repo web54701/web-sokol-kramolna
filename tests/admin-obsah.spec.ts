@@ -1,5 +1,5 @@
 import {
-  test, expect, knownDefect, openAdmin, openForms, openPage, openReservation, zone, canvas, slot, next, reservation, CT,
+  test, expect, openAdmin, openForms, openPage, openReservation, zone, canvas, slot, next, reservation, CT,
 } from './support/fixtures.ts';
 import type { Page } from '@playwright/test';
 
@@ -154,10 +154,35 @@ test.describe('A22 Úprava obsahu', () => {
     await canvas(page).locator('.sk-ed-input').press('Enter');
     expect((await answered).status()).toBe(401);
     const warning = /přihlas|přihláš|nepodařil|nezdařil|neulož|unauthorized|chyba/i;
-    knownDefect('Živá editace ukáže nový text jako uložený, i když ho server odmítl, a na chybu neupozorní.');
     await expect.poll(async () => !(await title.innerText()).includes('Odmítnutý text')
       || await page.getByText(warning).count() > 0
       || await canvas(page).locator('body').getByText(warning).count() > 0, { timeout: 1500 }).toBe(true);
+  });
+
+  test('A22 živá editace po odmítnutí ukáže původní stav i důvod a další pokus se uloží', async ({ page, db, baseURL }) => {
+    await openAdmin(page, db, baseURL!);
+    const title = canvas(page).locator('.skp-home-hero h1');
+    const write = async (text: string) => {
+      await title.click();
+      await canvas(page).locator('.sk-ed-input').fill(text);
+      await canvas(page).locator('.sk-ed-input').press('Enter');
+    };
+    await page.route('**/api/admin/content/*', (r) => r.fulfill({ status: 500, json: { error: 'Zkušební chyba' } }));
+    await write('Odmítnutý text');
+    const alert = canvas(page).getByRole('alert');
+    await expect(alert).toContainText('Změna se neuložila. Zkušební chyba');
+    await expect(title).toContainText('Sokol Kramolna');
+    await expect(title).not.toContainText('Odmítnutý');
+
+    const card = canvas(page).locator('.sk-action-card').first();
+    await card.hover();
+    await card.getByTitle('Skrýt kartu').click();
+    await expect(card).not.toHaveClass(/sk-ed-hidden/);
+
+    await page.unroute('**/api/admin/content/*');
+    await write('Přijatý text');
+    await expect(alert).toHaveCount(0);
+    await expect.poll(async () => (await db.zone('home.hero'))[0].data.title).toBe('Přijatý text');
   });
 
   test('A22 plátno rezervace: přepínač kroků projde všechny obrazovky a nic neodešle', async ({ page, db, baseURL }) => {
@@ -183,8 +208,9 @@ test.describe('A22 Úprava obsahu', () => {
     const nav = canvas(page).locator('.sk-ed-resv-nav');
     await nav.getByRole('button', { name: 'Provozní řád' }).click();
     await expect(canvas(page).locator('.skp-modal')).toBeVisible();
-    knownDefect('Otevřený provozní řád zakryje přepínač kroků.');
-    await nav.getByRole('button', { name: '1. Termín' }).click({ trial: true, timeout: 1500 });
+    await nav.getByRole('button', { name: '1. Termín' }).click({ timeout: 1500 });
+    await expect(canvas(page).locator('.skp-modal')).toHaveCount(0);
+    await expect(canvas(page).locator('.sk-cal-grid')).toBeVisible();
   });
 
   test('A22 menu na plátně přepne upravovanou stránku', async ({ page, db, baseURL }) => {
@@ -292,6 +318,8 @@ test.describe('A24 Skrytí a zobrazení prvku', () => {
       for (const title of ['Upravit', 'Skrýt', 'Smazat']) {
         await row.locator('.sk-ed-text').hover();
         const button = row.getByTitle(title);
+        // Skutečná cesta myší: lišta nesmí cestou od textu k tlačítku zmizet.
+        await button.hover();
         const hit = await button.evaluate((el) => {
           const b = el.getBoundingClientRect();
           return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
@@ -299,7 +327,6 @@ test.describe('A24 Skrytí a zobrazení prvku', () => {
         if (!hit) covered.push(`${label}: ${title}`);
       }
     }
-    knownDefect('Neviditelná tlačítka sousední položky menu leží nad „Skrýt“ a „Smazat“, klik spustí jinou akci.');
     expect(covered).toEqual([]);
   });
 

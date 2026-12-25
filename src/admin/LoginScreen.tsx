@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { apiSend, type AdminUser } from './api';
 
-export function LoginScreen({ onLogin }: { onLogin: (user: AdminUser) => void }) {
+export function LoginScreen({ notice, onLogin }: { notice: string | null; onLogin: (user: AdminUser) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +27,7 @@ export function LoginScreen({ onLogin }: { onLogin: (user: AdminUser) => void })
         <img src="/logo_sokol.png" alt="" className="cms-login-logo" />
         <h1>Správa webu</h1>
         <p className="cms-login-sub">Sokol Kramolna</p>
+        {notice && <p className="cms-login-notice" role="status">{notice}</p>}
         <div className="skp-field">
           <label htmlFor="cms-email">E-mail</label>
           <input
