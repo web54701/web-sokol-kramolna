@@ -152,26 +152,7 @@ const SCREENS: Screen[] = [
  * Každá závada má navíc vlastní test: až se opraví, ohlásí se a řádek odsud zmizí.
  */
 type Defect = { widths: number[]; screens: RegExp; problems: RegExp; text: string };
-const SUMMARY = 'Souhrn rezervace|Kurt 1 · antuka|Posilovna · vstup|Datum|Čt|31\\. 12\\.|Čas|14:00 – 15:00|Délka|1|hodina|Míst|Sazba|100 Kč / h|Jednorázový vstup|Celkem|100|Kč|Pokračovat|Zatím nemáte vybraný termín\\.|Klikněte na volné hodiny v kalendáři\\.';
-const DEFECTS: Defect[] = [
-  { widths: [768], screens: /^(Hlavička správce|Správa rezervací: .*)$/, problems: /^překryv: O nás × Správce$/, text: 'Štítek „Správce“ zakrývá „O nás“.' },
-  { widths: [768], screens: /^Rezervace ((tenis|posilovna), krok 1|mimo sezónu)$/, problems: new RegExp(`^(přetéká: stránka má 1100 .*|mimo: Pokračovat|oříznuto: (${SUMMARY}))$`), text: 'Stránka je široká 1100 bodů, souhrn a „Pokračovat“ jsou mimo obrazovku.' },
-  { widths: [768], screens: /^Rezervace, krok 2/, problems: new RegExp(`^(přetéká: stránka má (876|892) .*|mimo: Pokračovat|oříznuto: (${SUMMARY}|Vyplňte prosím všechna povinná pole\\.))$`), text: 'Stránka je široká 876 bodů, souhrn a „Pokračovat“ jsou uříznuté.' },
-  { widths: [768], screens: /^Provozní řád \(okno\)$/, problems: /^přetéká: stránka má (876|892) /, text: 'Pod oknem provozního řádu přetéká stránka kroku 2.' },
-  { widths: [390], screens: /^Správa: detail rezervace$/, problems: /^mimo: Upravit e-mail$/, text: 'Dlouhý e-mail odsune tlačítko „Upravit e-mail“ mimo okno.' },
-  { widths: [768, 1440], screens: /^Správa: detail rezervace$/, problems: /^vyčnívá: Upravit e-mail$/, text: 'Dlouhý e-mail vysune tlačítko „Upravit e-mail“ z rámečku.' },
-  { widths: [390, 768], screens: /^Administrace: živá editace/, problems: /^popisek: .*(Desktop|Mobil|Tenis|Posilovna|Formulářové zobrazení)$/, text: 'Popisky tlačítek lišty vytékají z rámečků.' },
-  { widths: [1440], screens: /^Administrace: živá editace rezervace$/, problems: /^popisek: .*(Desktop|Mobil|Tenis|Posilovna|Formulářové zobrazení)$/, text: 'Popisky tlačítek lišty vytékají z rámečků.' },
-  { widths: [390], screens: /^Administrace: živá editace rezervace$/, problems: /^(přetéká: stránka má (548|549) .*|mimo: .*Formulářové zobrazení|oříznuto: (Panelem dole.*|.*Formulářové zobrazení))$/, text: 'Stránka je široká 548 bodů, „Formulářové zobrazení“ je mimo obrazovku.' },
-  { widths: [390], screens: /^Administrace: živá editace rezervace$/, problems: /^plátno /, text: 'Plátno je vysoké jen 150 bodů, panel kroků se do něj nevejde a obsah zakrývá.' },
-  { widths: [768], screens: /^Administrace: živá editace rezervace$/, problems: /^plátno zakryto: Pokračovat$/, text: 'Panel kroků zakrývá „Pokračovat“ i na konci stránky.' },
-  { widths: [768], screens: /^Administrace: živá editace rezervace$/, problems: /^vyčnívá: .*Formulářové zobrazení$/, text: '„Formulářové zobrazení“ vyčnívá z lišty.' },
-  { widths: [390], screens: /^Administrace: (?!přihlášení|okno|Náhled)/, problems: /^oříznuto: Správa webu · Sokol Kramolna$/, text: 'Nadpis v horní liště je uříznutý.' },
-  { widths: [390], screens: /^Administrace: okno úpravy s obrázkem$/, problems: /^vyčnívá: Vybrat…$/, text: 'Tlačítko „Vybrat…“ vyčnívá za ostatní pole.' },
-  { widths: [390, 768, 1440], screens: /^Administrace: okno kontaktních údajů$/, problems: /^vyčnívá: (Po – Pá|So – Ne|8:00 – 21:00|9:00 – 20:00|Řádek platí pro víkend.*|🗑)$/, text: 'Řádky provozní doby přesahují okno, „Víkend“ a mazání nejsou vidět.' },
-  { widths: [768], screens: /^Administrace: Uživatelé$/, problems: /^(přetéká: stránka má (979|1003) .*|mimo: (Heslo \(min\. 8 znaků\)|Přidat)|oříznuto: Přidat)$/, text: 'Stránka je široká 979 bodů, heslo a „Přidat“ jsou mimo kartu.' },
-  { widths: [390], screens: /^Administrace: Náhled$/, problems: /^popisek: .*(Desktop|Mobil|Obnovit|Zavřít náhled)$/, text: 'Popisky tlačítek náhledu vytékají z rámečků.' },
-];
+const DEFECTS: Defect[] = [];
 
 for (const width of [390, 768, 1440]) {
   test.describe(`Zobrazení při šířce ${width}`, () => {
@@ -182,6 +163,11 @@ for (const width of [390, 768, 1440]) {
       test(`Zobrazení ${width}: ${screen.name}`, async ({ page, db, admin, baseURL }) => {
         await screen.open({ page, db, admin, baseURL: baseURL! });
         const problems = await problemsOf(page, screen);
+        // SNIMKY=složka uloží obrazovku pro prohlížení očima; na výsledek testu nemá vliv.
+        if (process.env.SNIMKY) {
+          await page.evaluate(async () => { window.scrollTo(0, 0); await Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); });
+          await page.screenshot({ path: `${process.env.SNIMKY}/${screen.name.replace(/[^\p{L}\d]+/gu, '-')}-${width}.png`, fullPage: !screen.root });
+        }
         expect(problems.filter((p) => !known.some((d) => d.problems.test(p)))).toEqual([]);
       });
 
@@ -200,14 +186,13 @@ for (const width of [390, 768, 1440]) {
 test.describe('Dotykové zařízení široké 768 bodů', () => {
   test.use({ viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true });
 
-  test('Závada 768 dotyk: Náhled otevřený z Uživatelů – „Zavřít náhled“ je mimo obrazovku', async ({ page, db, baseURL }) => {
+  test('Zobrazení 768 dotyk: v náhledu otevřeném z Uživatelů je „Zavřít náhled“ na obrazovce', async ({ page, db, baseURL }) => {
     await openAdmin(page, db, baseURL!, 'Uživatelé');
     // Teprve načtený seznam stránku roztáhne.
     await expect(page.locator('.cms-zone-item')).toHaveCount(1);
     await page.getByRole('button', { name: 'Náhled' }).click();
     const box = await page.getByRole('button', { name: 'Zavřít náhled' }).boundingBox();
     const screenWidth = await page.evaluate(() => visualViewport!.width);
-    knownDefect('Po otevření náhledu z Uživatelů je „Zavřít náhled“ mimo obrazovku.');
     expect(box!.x + box!.width).toBeLessThanOrEqual(screenWidth);
   });
 });

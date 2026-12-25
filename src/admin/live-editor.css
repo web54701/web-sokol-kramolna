@@ -1,7 +1,7 @@
 /* ===== WYSIWYG živá editace (LiveEditor + plátno v iframe) ===== */
 
 /* --- Plátno v AdminLayout --- */
-.cms-content-live {
+.cms-content.cms-content-live {
   padding: 0;
   /* Definitní výška — .cms-root má jen min-height:100vh, takže height:100% by se smrsklo.
      Topbar je vysoký 56px. */
@@ -16,8 +16,9 @@
 
 .cms-live-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 10px 16px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--sk-line);
   background: var(--sk-cream-50);
@@ -30,6 +31,8 @@
 }
 
 .cms-live-hint {
+  flex: 1 1 220px;
+  min-width: 0;
   font-size: 13px;
   color: var(--sk-mute);
 }
@@ -566,6 +569,19 @@
 .sk-ed-resv-nav-hint {
   font-size: 10px;
   opacity: 0.6;
+}
+
+/* Malá obrazovka: stránka se posouvá, plátno má výšku skoro celé obrazovky. */
+@media (max-width: 760px) {
+  .cms-content.cms-content-live { flex: none; height: 85vh; min-height: 520px; }
+}
+/* Na konci stránky nechat pod obsahem místo, ať panel nic nezakrývá. */
+.sk-page:has(.sk-ed-resv-nav) { padding-bottom: 150px; }
+@media (max-width: 640px) {
+  .sk-ed-resv-nav { width: 96vw; max-width: none; box-sizing: border-box; padding: 8px 10px; }
+  .sk-ed-resv-nav-row { flex-wrap: nowrap; overflow-x: auto; }
+  .sk-ed-resv-nav-row > * { flex-shrink: 0; }
+  .sk-ed-resv-nav-hint { display: none; }
 }
 
 /* Pod provozním řádem nechat místo na panel kroků. */

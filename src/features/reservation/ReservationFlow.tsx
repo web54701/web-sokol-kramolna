@@ -492,7 +492,7 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
 
         {outOfSeason && (
           <div className="skp-cal-season" role="status">
-            <Icon.cal size={15} /> Sezóna trvá {season}. Mimo ni rezervovat nejde.
+            <Icon.cal size={15} /> Sezóna: {season} Mimo ni rezervovat nejde.
           </div>
         )}
 

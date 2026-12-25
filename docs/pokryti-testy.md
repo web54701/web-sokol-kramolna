@@ -1,6 +1,6 @@
 # Přehled pokrytí testy
 
-Akce A01–A36 odpovídají [soupisu webu](soupis-webu.md). Celou sadu (430 testů) spustí `npm test`.
+Akce A01–A36 odpovídají [soupisu webu](soupis-webu.md). Celou sadu (388 testů) spustí `npm test`.
 
 **✘** označuje test známé závady: popisuje správné chování, web ho zatím nesplňuje. Sada kvůli němu neselže; ohlásí se, až závada zmizí.
 
@@ -81,7 +81,7 @@ Soubor `provoz.spec.ts` ověřuje společná pravidla kalendáře a serveru: sez
 
 ## Zobrazení
 
-Soubor `zobrazeni.spec.ts` (188 testů) otevře každou obrazovku při šířce 390, 768 a 1440 bodů. Hlídá vodorovné přetékání, dosažitelnost a zakrytí tlačítek, odkazů a polí, uříznuté texty a popisky mimo rámeček. Obrazovky:
+Soubor `zobrazeni.spec.ts` (146 testů) otevře každou obrazovku při šířce 390, 768 a 1440 bodů. Hlídá vodorovné přetékání, dosažitelnost a zakrytí tlačítek, odkazů a polí, uříznuté texty a popisky mimo rámeček. Obrazovky:
 
 Úvod, O nás, Kontakt, Tenis: Přehled, Posilovna: Přehled, Tenis: Ceník, Posilovna: Ceník, Mobilní menu, Hlavička správce, Rezervace tenis, krok 1, Rezervace posilovna, krok 1, Rezervace, krok 2, Rezervace, krok 2 s chybami, Provozní řád (okno), Rezervace, krok 3, Rezervace, závěr, Rezervace mimo sezónu, Stránka z e-mailu: potvrzení, Stránka z e-mailu: potvrzení, neznámý odkaz, Stránka z e-mailu: zrušení, Stránka z e-mailu: zrušení, neznámý odkaz, Správa rezervací: tenis, Správa rezervací: posilovna, Správa: detail rezervace, Správa: úprava údajů, Správa: víc rezervací v hodině, Správa: přidání rezervace, Správa: blokování, Správa: nastavení, Administrace: přihlášení, Administrace: živá editace, Administrace: živá editace rezervace, Administrace: formulář Domů, Administrace: formulář O nás, Administrace: formulář Tenis, Administrace: formulář Posilovna, Administrace: formulář Kontakt, Administrace: formulář Logo a menu, Administrace: formulář Kontaktní údaje, Administrace: formulář Patička, Administrace: formulář E-maily, Administrace: formulář Rezervace — texty, Administrace: okno úpravy s obrázkem, Administrace: okno kontaktních údajů, Administrace: Knihovna médií, Administrace: Historie změn, Administrace: okno obnovení, Administrace: Uživatelé, Administrace: Náhled. Mobilní menu se zkouší jen při 390, jinde není.
 
@@ -98,7 +98,7 @@ Soubor `zobrazeni.spec.ts` (188 testů) otevře každou obrazovku při šířce 
 
 ## Nalezené závady
 
-Opravené jsou přeškrtnuté, čísla zůstávají. Ostatní drží test označený ✘, u zobrazení řádek v seznamu `DEFECTS`. **Nové** = není v soupisu.
+Opravené jsou přeškrtnuté, čísla zůstávají. Ostatní drží test označený ✘, u zobrazení by to byl řádek v seznamu `DEFECTS` (teď je prázdný). **Nové** = není v soupisu.
 
 ### Rezervace a data
 
@@ -132,17 +132,17 @@ Opravené jsou přeškrtnuté, čísla zůstávají. Ostatní drží test označ
 
 ### Zobrazení
 
-18. 768: souhrn a „Pokračovat“ jsou v kroku 1 (šířka 1100) i v kroku 2 (876) mimo obrazovku.
-19. 768: štítek „Správce“ zakrývá „O nás“.
-20. Dlouhý e-mail v detailu rezervace vytlačí tlačítko úpravy; při 390 mimo okno. **Nové**
-21. Řádky provozní doby přesahují okno úpravy, „Víkend“ a mazání nejsou vidět, a to při všech šířkách. **Nové**
-22. Popisky tlačítek lišty živé editace vytékají z rámečků při 390 a 768; u textů rezervace i při 1440 (to je **nové**).
-23. 390: „Rezervace — texty“ má šířku 548 bodů a „Formulářové zobrazení“ je mimo obrazovku; při 768 vyčnívá z lišty.
-24. 390: plátno textů rezervace je vysoké jen 150 bodů a panel kroků se do něj nevejde; při 768 panel zakrývá „Pokračovat“. **Nové**
-25. 390: nadpis v horní liště administrace je uříznutý.
-26. 390: „Vybrat…“ vyčnívá za ostatní pole.
-27. 768: Uživatelé mají šířku 979 bodů, heslo a „Přidat“ jsou mimo kartu; na dotykovém zařízení je pak mimo obrazovku i „Zavřít náhled“.
-28. 390: popisky tlačítek náhledu vytékají z rámečků.
+18. ~~768: souhrn a „Pokračovat“ jsou v kroku 1 (šířka 1100) i v kroku 2 (876) mimo obrazovku.~~ Opraveno.
+19. ~~768: štítek „Správce“ zakrývá „O nás“.~~ Opraveno.
+20. ~~Dlouhý e-mail v detailu rezervace vytlačí tlačítko úpravy; při 390 mimo okno. **Nové**~~ Opraveno.
+21. ~~Řádky provozní doby přesahují okno úpravy, „Víkend“ a mazání nejsou vidět, a to při všech šířkách. **Nové**~~ Opraveno.
+22. ~~Popisky tlačítek lišty živé editace vytékají z rámečků při 390 a 768; u textů rezervace i při 1440 (to je **nové**).~~ Opraveno.
+23. ~~390: „Rezervace — texty“ má šířku 548 bodů a „Formulářové zobrazení“ je mimo obrazovku; při 768 vyčnívá z lišty.~~ Opraveno.
+24. ~~390: plátno textů rezervace je vysoké jen 150 bodů a panel kroků se do něj nevejde; při 768 panel zakrývá „Pokračovat“. **Nové**~~ Opraveno.
+25. ~~390: nadpis v horní liště administrace je uříznutý.~~ Opraveno.
+26. ~~390: „Vybrat…“ vyčnívá za ostatní pole.~~ Opraveno.
+27. ~~768: Uživatelé mají šířku 979 bodů, heslo a „Přidat“ jsou mimo kartu; na dotykovém zařízení je pak mimo obrazovku i „Zavřít náhled“.~~ Opraveno.
+28. ~~390: popisky tlačítek náhledu vytékají z rámečků.~~ Opraveno.
 
 ## Otevřené otázky
 

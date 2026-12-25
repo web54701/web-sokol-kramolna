@@ -170,7 +170,7 @@ test.describe('A03 Kalendář podle sezóny a otevírací doby', () => {
     const last = iso(day(CT)).slice(5);
     await db.setSeason('tenis', last, last);
     await openReservation(page);
-    await expect(notice).toHaveText(`Sezóna trvá ${dm(day(CT))} – ${dm(day(CT))}. Mimo ni rezervovat nejde.`);
+    await expect(notice).toHaveText(`Sezóna: ${dm(day(CT))} – ${dm(day(CT))} Mimo ni rezervovat nejde.`);
     await expect(slot(page, CT, 14)).toHaveClass(/free/);
     await expect(slot(page, PA, 14)).toHaveClass(/closed/);
     await expect(slot(page, PA, 14)).toHaveAttribute('title', /Mimo sezónu/);
@@ -254,7 +254,11 @@ test.describe('A04 Odeslání rezervace', () => {
     await toReview(page);
     await expect(page.locator('.skp-hold')).toHaveText(notice);
     await reserve(page).click();
-    await expect(page.locator('.skp-email-confirm .skp-hold')).toHaveText(notice);
+    const final = page.locator('.skp-email-confirm .skp-hold');
+    await expect(final).toHaveText(notice);
+    // Karta má tmavé pozadí: lhůta musí mít stejnou (světlou) barvu jako text pod ní.
+    const color = (selector: string) => page.locator(selector).evaluate((el) => getComputedStyle(el).color);
+    expect(await color('.skp-email-confirm .skp-hold')).toBe(await color('.skp-email-confirm-note'));
     expect((await mail.customer())[0].text).toContain('(do 60 minut, potom se termín uvolní)');
   });
 

@@ -94,12 +94,17 @@
 /* ---------- Rezervace layout ---------- */
 .skp-resv {
   display: grid;
-  grid-template-columns: 1fr 320px;
+  grid-template-columns: minmax(0, 1fr) 320px;
   gap: 20px;
   flex: 1;
   min-height: 0;
 }
-.skp-resv-main { display: flex; flex-direction: column; min-height: 0; }
+.skp-resv-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* Na tabletu se kalendář vedle souhrnu nevejde. */
+@media (max-width: 1100px) {
+  .skp-resv { grid-template-columns: minmax(0, 1fr); }
+  .skp-resv .skp-summary { position: static; }
+}
 
 /* week nav */
 .skp-weeknav { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
@@ -143,6 +148,7 @@
   font-size: 14px; font-weight: 600;
 }
 .skp-hold { display: block; margin: 8px 0 4px; font-size: 14px; line-height: 1.5; color: var(--sk-rust-dark); }
+.skp-email-confirm .skp-hold { color: inherit; }
 
 /* počet míst nad kalendářem (gym) */
 .skp-cal-spots {
@@ -1009,7 +1015,7 @@ textarea.skp-input { height: 80px; padding-top: 11px; resize: none; }
 .sk-admin-opening-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .sk-admin-opening-row .k { flex: 0 0 78px; color: var(--sk-mute); font-weight: 600; }
 .sk-admin-opening-row select { min-width: 0; }
-.sk-admin-opening .sk-admin-popup-btn { margin-top: 4px; }
+.sk-admin-opening .sk-admin-popup-btn { flex: none; min-height: 38px; margin-top: 4px; }
 
 /* Gear tlačítko v akční liště */
 .sk-admin-gear-btn {
@@ -1203,6 +1209,7 @@ textarea.skp-input { height: 80px; padding-top: 11px; resize: none; }
 .sk-admin-body-view-row { justify-content: flex-start; }
 .sk-admin-body-link {
   color: var(--sk-green-800); text-decoration: none; flex: 1;
+  min-width: 0; overflow-wrap: anywhere;
 }
 .sk-admin-body-link:hover { text-decoration: underline; }
 .sk-admin-muted-val { color: var(--sk-mute); flex: 1; }

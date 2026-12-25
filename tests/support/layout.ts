@@ -74,6 +74,8 @@ export function layoutProblems(page: Page | Frame, root = 'body'): Promise<strin
       }
     }
 
+    // Vrátit i posun uvnitř oken, který způsobila kontrola výše.
+    for (const el of [roots[0], ...roots[0].querySelectorAll('*')]) if (el.scrollTop > 0) el.scrollTop = 0;
     window.scrollTo(0, 0);
     const texts: { node: Node; control: Element | null; r: DOMRect }[] = [];
     const walker = document.createTreeWalker(roots[0], NodeFilter.SHOW_TEXT);

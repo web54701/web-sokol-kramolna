@@ -76,6 +76,10 @@
   left: 50%;
   transform: translateX(-50%);
 }
+/* Uprostřed by menu na tabletu zakryl štítek správce. */
+@media (max-width: 1000px) {
+  .sk-nav { position: static; transform: none; margin-left: auto; gap: 26px; }
+}
 .sk-navlink {
   font-size: 17px;
   font-weight: 500;
