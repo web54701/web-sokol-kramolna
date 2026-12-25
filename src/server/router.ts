@@ -210,6 +210,15 @@ async function handleGetAdminReservations(request: Request, env: Env): Promise<R
   return json(results.map(r => ({ ...r, hours: JSON.parse(r.hours) as number[] })));
 }
 
+/** Upozorní správce, že zákazníkovi nešel odeslat e-mail o rezervaci. */
+function alertEmailFailure(env: Env, body: ReservationBody, error: unknown): Promise<void> {
+  return sendAlert(
+    env,
+    'Sokol Kramolna: selhalo odesílání e-mailu',
+    `Nepodařilo se odeslat potvrzovací e-mail zákazníkovi ${body.name} (${body.email}).\n\nRezervace byla automaticky potvrzena.\n\nChyba: ${error}\n\nPravděpodobná příčina: expirovaný Gmail refresh token. Postup obnovy viz GMAIL.md.`,
+  ).catch(alertErr => console.error('Alert send failed:', alertErr));
+}
+
 async function handlePostReservation(
   request: Request,
   env: Env,
@@ -291,11 +300,7 @@ async function handlePostReservation(
           env.DB.prepare('UPDATE reservations SET confirmed_at = ? WHERE cancel_token = ?')
             .bind(new Date().toISOString(), token).run()
             .catch(dbErr => console.error('Auto-confirm failed:', dbErr)),
-          sendAlert(
-            env,
-            'Sokol Kramolna: selhalo odesílání e-mailu',
-            `Nepodařilo se odeslat potvrzovací e-mail zákazníkovi ${body.name} (${body.email}).\n\nReservace byla automaticky potvrzena.\n\nChyba: ${emailError}\n\nPravděpodobná příčina: expirovaný Gmail refresh token. Postup obnovy viz GMAIL.md.`,
-          ).catch(alertErr => console.error('Alert send failed:', alertErr)),
+          alertEmailFailure(env, body, emailError),
         ])
       );
     }
@@ -311,6 +316,7 @@ async function handlePostReservation(
       emailSent = true;
     } catch (err) {
       console.error('Confirmed email send failed:', err);
+      ctx.waitUntil(alertEmailFailure(env, body, err));
     }
   }
 

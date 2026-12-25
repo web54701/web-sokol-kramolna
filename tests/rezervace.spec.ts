@@ -185,7 +185,7 @@ test.describe('A04 Odeslání rezervace', () => {
   const VARIANTS = [
     { verification: true, sent: true, title: 'Zkontrolujte e-mail a potvrďte rezervaci', confirmed: false },
     { verification: true, sent: false, title: 'Rezervace je potvrzena automaticky', confirmed: true },
-    { verification: false, sent: true, title: 'Potvrzení bylo odesláno na e-mail', confirmed: true },
+    { verification: false, sent: true, title: 'Potvrzení bylo odesláno na e-mail', note: 'zrušit odkazem v e-mailu', confirmed: true },
     { verification: false, sent: false, title: 'Rezervace je potvrzena', confirmed: true },
   ];
   for (const v of VARIANTS) {
@@ -196,6 +196,7 @@ test.describe('A04 Odeslání rezervace', () => {
       await reserve(page).click();
       await expect(page.locator('.skp-email-confirm-title')).toHaveText(v.title);
       await expect(page.locator('.skp-email-confirm-addr')).toHaveText('jana@test.invalid');
+      if (v.note) await expect(page.locator('.skp-email-confirm-note')).toContainText(v.note);
       await expect.poll(async () => (await db.reservations()).map((r) => r.confirmed_at !== null)).toEqual([v.confirmed]);
     });
   }

@@ -308,7 +308,7 @@ export function ReservationFlow({ mode, onGoOverview }: Props) {
     } else if (emailSent) {
       leadText = <T k="success_lead_done" fallback="Rezervace je platná a termín je zarezervován." />;
       emailSectionTitle = <T k="success_title_sent" fallback="Potvrzení bylo odesláno na e-mail" />;
-      emailSectionNote = <T k="success_note_sent" fallback="Shrnutí rezervace jsme odeslali na výše uvedenou adresu. Chcete-li rezervaci zrušit, kontaktujte správce." />;
+      emailSectionNote = <T k="success_note_sent" fallback="Shrnutí rezervace jsme odeslali na výše uvedenou adresu. Rezervaci můžete kdykoli zdarma zrušit odkazem v e-mailu. Pokud zpráva nedorazí, podívejte se i do složky Spam." />;
     } else {
       leadText = <T k="success_lead_done" fallback="Rezervace je platná a termín je zarezervován." />;
       emailSectionTitle = <T k="success_title_plain" fallback="Rezervace je potvrzena" />;

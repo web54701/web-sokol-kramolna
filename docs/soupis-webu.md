@@ -160,7 +160,7 @@ Mimo web běží ještě samostatný cron Worker bez veřejné funkce (A35).
   - termín mezitím obsadil někdo jiný (409): „Vybraný termín byl mezitím obsazen. Vyberte prosím jiný čas.“
   - výpadek spojení: „Nepodařilo se odeslat rezervaci. Zkuste to prosím znovu.“
 - **Uloží se:** rezervace do databáze (aktivita, datum, hodiny, místa, jméno, e-mail, telefon, poznámka, platba, cena, čas vytvoření, token). Jméno, e-mail a telefon také do prohlížeče (`skp-contact`) pro příští vyplnění. **[K]**
-- **Odešle se:** e-mail zákazníkovi. Při zapnutém ověřování se souhrnem a odkazy na potvrzení a zrušení **[V]**, při vypnutém se souhrnem a odkazem na zrušení (odeslání **[V]**, obsah **[K]**). Když při zapnutém ověřování pošta selže, odejde upozornění správci. **[V]** Při vypnutém ověřování upozornění neodejde. **[V]**
+- **Odešle se:** e-mail zákazníkovi. Při zapnutém ověřování se souhrnem a odkazy na potvrzení a zrušení **[V]**, při vypnutém se souhrnem a odkazem na zrušení (odeslání **[V]**, obsah **[K]**). Když pošta selže, odejde upozornění správci, ať je ověřování zapnuté, nebo vypnuté. **[V]**
 
 #### A05 Zobrazení provozního řádu
 
@@ -489,5 +489,3 @@ Nečitelná data vrátí chybu 500 místo 400.
 - Posilovna ukazuje provozní řád tenisového kurtu. **[V]**
 - Posilovna uvádí storno nejpozději 24 hodin předem, odkaz v e-mailu ruší kdykoli. **[K]**
 - Ceník slibuje „potvrzovací kód“ na e-mail, chodí ale odkaz. **[V]**
-- Při vypnutém ověřování web píše, že zrušit lze jen přes správce, e-mail přitom odkaz na zrušení obsahuje. **[K]**
-- Upozornění správci obsahuje překlep „Reservace“. **[V]**

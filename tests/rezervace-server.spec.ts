@@ -176,17 +176,20 @@ test.describe('A04 E-maily', () => {
     await api.post(post, { data: reservation() });
     await expect.poll(async () => (await mail.alerts()).length).toBe(1);
     const [alert] = await mail.alerts();
-    knownDefect('V upozornění je „Reservace“ místo „Rezervace“.');
     expect(alert.text).not.toContain('Reservace');
   });
 
-  test('A04 vypnuté ověřování: při selhání pošty upozornění neodejde', async ({ api, db, mail }) => {
+  test('A04 vypnuté ověřování: selhání pošty upozorní správce', async ({ api, db, mail }) => {
     await db.setVerification('tenis', false);
     await mail.reset(['gmail']);
     const res = await api.post(post, { data: reservation() });
     expect(await res.json()).toEqual({ ok: true, emailSent: false, emailVerification: false });
+    await expect.poll(async () => (await mail.alerts()).length).toBe(1);
+    const [alert] = await mail.alerts();
+    expect(alert).toMatchObject({ to: 'upozorneni@test.invalid', subject: 'Sokol Kramolna: selhalo odesílání e-mailu' });
+    expect(alert.text).toContain('Jana Testová (jana@test.invalid)');
+    expect(alert.text).toContain('invalid_grant');
     await expect.poll(async () => (await db.reservations())[0].confirmed_at).not.toBeNull();
-    expect(await mail.alerts()).toEqual([]);
   });
 
   test('A04 odmítnutá rezervace žádný e-mail neodešle', async ({ api, db, mail }) => {

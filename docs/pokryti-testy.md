@@ -13,7 +13,7 @@ Všech 35 akcí má alespoň jeden test.
 | **A01** Zobrazení webu a přechod mezi stránkami | `web.spec.ts` | bez parametru se otevře úvod<br>menu otevře a zvýrazní stránku O nás<br>menu otevře a zvýrazní stránku Tenis<br>menu otevře a zvýrazní stránku Posilovna<br>menu otevře a zvýrazní stránku Kontakt<br>karta Tenis na úvodu otevře stránku<br>karta Posilovna na úvodu otevře stránku<br>logo vrátí na úvod<br>web si pamatuje naposledy otevřenou stránku a záložku<br>záložky Přehled, Ceník a Rezervace ukazují svůj obsah<br>Kontakt ukazuje kontakty, zvýrazněný dnešní řádek a mapu<br>neznámá adresa otevře web s odpovědí 200<br>při chybě serveru se použije výchozí obsah<br>když server neodpovídá, po 3 sekundách se použije výchozí obsah |
 | **A02** Mobilní menu | `web.spec.ts` | výběr stránky menu zavře a stránku změní<br>menu zavře křížek i kliknutí mimo, stránka se nezmění |
 | **A03** Výběr termínu (krok 1) | `rezervace-server.spec.ts`, `rezervace.spec.ts`, `opravneni.spec.ts` | server vydá jen obsazené časy bez osobních údajů<br>server hlídá období, aktivitu a povinné parametry<br>otevření rezervace tlačítkem na Přehledu<br>sousední hodiny se spojí a souhrn ukáže datum, čas, délku a cenu<br>krajní hodina se odebere, prostřední zůstane, klik jinam začne nový výběr<br>bez výběru je Pokračovat neaktivní<br>kalendář nabízí tento týden a tři další<br>rezervaci lze založit i v dalším týdnu<br>na obsazenou, minulou a blokovanou hodinu nejde kliknout<br>✘ opožděná odpověď předchozího týdne neuvolní obsazený termín<br>posilovna: počet míst 1–15 násobí cenu<br>posilovna: kalendář ukáže volná místa a plnou hodinu nenabídne<br>veřejné adresy nevydají osobní údaje ani neveřejné poznámky |
-| **A04** Odeslání rezervace (kroky 2 a 3) | `rezervace-server.spec.ts`, `rezervace.spec.ts` | server odmítne rezervaci bez pole activity<br>server odmítne rezervaci bez pole date<br>server odmítne rezervaci bez pole hours<br>server odmítne rezervaci bez pole name<br>server odmítne rezervaci bez pole email<br>server odmítne rezervaci bez pole payment<br>server odmítne i částečně obsazený termín, sousední přijme<br>posilovna: server nepustí víc než 15 míst v žádné hodině<br>✘ souběžně odeslaný stejný termín získá jen jeden zákazník<br>✘ posilovna: souběžné rezervace nepřekročí 15 míst<br>✘ server odmítne neplatný e-mail<br>✘ server odmítne datum v minulosti<br>✘ server odmítne hodinu mimo kalendář (3:00)<br>✘ server odmítne neznámou aktivitu<br>✘ server odmítne záporný počet míst<br>✘ server odmítne rezervaci na blokovaný termín<br>✘ server neuloží cenu podvrženou prohlížečem<br>✘ nečitelná data vrátí 400<br>zapnuté ověřování: e-mail má souhrn a oba odkazy<br>vypnuté ověřování: e-mail má souhrn a jen odkaz na zrušení<br>zapnuté ověřování: selhání služby oauth upozorní správce<br>zapnuté ověřování: selhání služby gmail upozorní správce<br>✘ upozornění správci je bez překlepu<br>vypnuté ověřování: při selhání pošty upozornění neodejde<br>odmítnutá rezervace žádný e-mail neodešle<br>vyplněná rezervace se uloží se všemi údaji<br>posilovna: uloží se počet míst a cena za všechna místa<br>ověřování zapnuto, e-mail odešel: správný text i stav<br>ověřování zapnuto, e-mail selhal: správný text i stav<br>ověřování vypnuto, e-mail odešel: správný text i stav<br>ověřování vypnuto, e-mail selhal: správný text i stav<br>formulář nepustí dál: prázdné jméno<br>formulář nepustí dál: jednopísmenné jméno<br>formulář nepustí dál: prázdný e-mail<br>formulář nepustí dál: neplatný e-mail<br>formulář nepustí dál: krátký telefon<br>telefon a poznámka jsou nepovinné<br>termín mezitím obsadil někdo jiný<br>při výpadku spojení se ukáže chyba a odeslání jde zopakovat<br>kontakt se předvyplní při příští návštěvě, poznámka ne<br>ze souhrnu se lze vrátit a údaje změnit |
+| **A04** Odeslání rezervace (kroky 2 a 3) | `rezervace-server.spec.ts`, `rezervace.spec.ts` | server odmítne rezervaci bez pole activity<br>server odmítne rezervaci bez pole date<br>server odmítne rezervaci bez pole hours<br>server odmítne rezervaci bez pole name<br>server odmítne rezervaci bez pole email<br>server odmítne rezervaci bez pole payment<br>server odmítne i částečně obsazený termín, sousední přijme<br>posilovna: server nepustí víc než 15 míst v žádné hodině<br>✘ souběžně odeslaný stejný termín získá jen jeden zákazník<br>✘ posilovna: souběžné rezervace nepřekročí 15 míst<br>✘ server odmítne neplatný e-mail<br>✘ server odmítne datum v minulosti<br>✘ server odmítne hodinu mimo kalendář (3:00)<br>✘ server odmítne neznámou aktivitu<br>✘ server odmítne záporný počet míst<br>✘ server odmítne rezervaci na blokovaný termín<br>✘ server neuloží cenu podvrženou prohlížečem<br>✘ nečitelná data vrátí 400<br>zapnuté ověřování: e-mail má souhrn a oba odkazy<br>vypnuté ověřování: e-mail má souhrn a jen odkaz na zrušení<br>zapnuté ověřování: selhání služby oauth upozorní správce<br>zapnuté ověřování: selhání služby gmail upozorní správce<br>upozornění správci je bez překlepu<br>vypnuté ověřování: selhání pošty upozorní správce<br>odmítnutá rezervace žádný e-mail neodešle<br>vyplněná rezervace se uloží se všemi údaji<br>posilovna: uloží se počet míst a cena za všechna místa<br>ověřování zapnuto, e-mail odešel: správný text i stav<br>ověřování zapnuto, e-mail selhal: správný text i stav<br>ověřování vypnuto, e-mail odešel: správný text i stav<br>ověřování vypnuto, e-mail selhal: správný text i stav<br>formulář nepustí dál: prázdné jméno<br>formulář nepustí dál: jednopísmenné jméno<br>formulář nepustí dál: prázdný e-mail<br>formulář nepustí dál: neplatný e-mail<br>formulář nepustí dál: krátký telefon<br>telefon a poznámka jsou nepovinné<br>termín mezitím obsadil někdo jiný<br>při výpadku spojení se ukáže chyba a odeslání jde zopakovat<br>kontakt se předvyplní při příští návštěvě, poznámka ne<br>ze souhrnu se lze vrátit a údaje změnit |
 | **A05** Zobrazení provozního řádu | `rezervace.spec.ts` | okno zavře tlačítko, křížek i kliknutí mimo |
 | **A06** Po dokončení rezervace | `rezervace.spec.ts` | Hotovo vrátí na Přehled<br>Nová rezervace začne od začátku a ponechá jen kontakt |
 | **A07** Potvrzení rezervace odkazem z e-mailu | `rezervace-server.spec.ts` | odkaz z doručené zprávy rezervaci potvrdí, druhé kliknutí to oznámí<br>neznámý odkaz 404, odkaz bez tokenu 400, nic se nepotvrdí<br>zrušenou rezervaci už potvrdit nejde |
@@ -82,7 +82,7 @@ Soubor `zobrazeni.spec.ts` (178 testů) otevře každou obrazovku při šířce 
 
 ## Nalezené závady
 
-Žádná není opravená. Každou drží test označený ✘, u zobrazení řádek v seznamu `DEFECTS`. **Nové** = není v soupisu.
+Opravené jsou přeškrtnuté, čísla zůstávají. Ostatní drží test označený ✘, u zobrazení řádek v seznamu `DEFECTS`. **Nové** = není v soupisu.
 
 ### Rezervace a data
 
@@ -91,7 +91,7 @@ Soubor `zobrazeni.spec.ts` (178 testů) otevře každou obrazovku při šířce 
 3. Server přijme rezervaci na blokovaný termín.
 4. Cenu určuje prohlížeč, projde i 0 Kč.
 5. Nečitelná data skončí chybou 500 místo 400.
-6. Upozornění správci obsahuje „Reservace“.
+6. ~~Upozornění správci obsahuje „Reservace“.~~ Opraveno.
 
 ### Správa rezervací
 
@@ -141,14 +141,14 @@ Tady není jasné, co je správné chování. Testy ho proto neposuzují, nebo o
 6. Má mít posilovna vlastní provozní řád? Dnes ukazuje řád kurtu.
 7. Platí v posilovně storno 24 hodin předem? Odkaz v e-mailu ruší kdykoli.
 8. Má chodit „potvrzovací kód“, jak slibuje ceník, nebo odkaz?
-9. Lze při vypnutém ověřování zrušit rezervaci odkazem? Web píše, že jen přes správce, e-mail odkaz obsahuje.
+9. ~~Lze při vypnutém ověřování zrušit rezervaci odkazem?~~ Rozhodnuto: ano, web na odkaz v e-mailu odkazuje.
 
 **Rezervace**
 
 10. Jak dlouho má nepotvrzená rezervace držet termín? Dnes navždy.
 11. Má odkaz z e-mailu rovnou potvrdit a zrušit, nebo se nejdřív zeptat? Může ho otevřít i kontrola pošty.
 12. Co má kalendář ukázat, když se obsazenost nenačte? Dnes je vše volné.
-13. Má správce dostat upozornění na selhání pošty i při vypnutém ověřování?
+13. ~~Má správce dostat upozornění na selhání pošty i při vypnutém ověřování?~~ Rozhodnuto: ano.
 14. Má se při změně hodin přepočítat cena a při ručním přidání zadat počet míst?
 15. Má detail ukazovat poznámku, platbu a cenu?
 16. Má se zákazník dozvědět, že správce rezervaci smazal? Má se web před smazáním ptát?

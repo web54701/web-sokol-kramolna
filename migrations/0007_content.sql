@@ -117,7 +117,7 @@ FROM (VALUES
   ('resv.texts', 'ui_text', 20, '{"key":"success_title_auto","text":"Rezervace je potvrzena automaticky"}'),
   ('resv.texts', 'ui_text', 21, '{"key":"success_note_auto","text":"E-mail s odkazem se nepodařilo odeslat, proto jsme rezervaci potvrdili automaticky. Kontaktujte nás, pokud chcete rezervaci zrušit."}'),
   ('resv.texts', 'ui_text', 22, '{"key":"success_title_sent","text":"Potvrzení bylo odesláno na e-mail"}'),
-  ('resv.texts', 'ui_text', 23, '{"key":"success_note_sent","text":"Shrnutí rezervace jsme odeslali na výše uvedenou adresu. Chcete-li rezervaci zrušit, kontaktujte správce."}'),
+  ('resv.texts', 'ui_text', 23, '{"key":"success_note_sent","text":"Shrnutí rezervace jsme odeslali na výše uvedenou adresu. Rezervaci můžete kdykoli zdarma zrušit odkazem v e-mailu. Pokud zpráva nedorazí, podívejte se i do složky Spam."}'),
   ('resv.texts', 'ui_text', 24, '{"key":"success_title_plain","text":"Rezervace je potvrzena"}'),
   ('resv.texts', 'ui_text', 25, '{"key":"success_note_plain","text":"Chcete-li rezervaci zrušit, kontaktujte správce."}'),
   ('resv.texts', 'ui_text', 26, '{"key":"email_link_invalid","text":"Neplatný odkaz."}'),
